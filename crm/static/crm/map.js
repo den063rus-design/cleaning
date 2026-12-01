@@ -20,6 +20,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; });
     await ymaps3.ready;
     const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer, YMapMarker } = ymaps3;
+    ymaps3.import.registerCdn("https://cdn.jsdelivr.net/npm/{package}", ["@yandex/ymaps3-clusterer@0.0.1"]);
     const { YMapClusterer, clusterByGrid } = await ymaps3.import("@yandex/ymaps3-clusterer");
     const center = points.length ? [points.reduce((sum, p) => sum + p.lon, 0) / points.length, points.reduce((sum, p) => sum + p.lat, 0) / points.length] : [86.0873, 55.3547];
     const map = new YMap(root, { location: { center, zoom: points.length ? 10 : 6 } });
