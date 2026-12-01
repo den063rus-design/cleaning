@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block title %}Вход · Чистый график{% endblock %}
+{% block unauthenticated %}
+<main class="login-page"><form class="login-card" method="post">{% csrf_token %}<div class="brand mb-4"><span class="brand-icon">У</span><span>Чистый график<small>CRM уборки</small></span></div><h1>Вход в систему</h1><p class="muted">Войдите под учётной записью администратора</p>{% if form.errors %}<div class="alert alert-danger">Неверный логин или пароль.</div>{% endif %}<div class="mb-3"><label class="form-label" for="id_username">Логин</label><input class="form-control" id="id_username" name="username" autocomplete="username" required autofocus></div><div class="mb-4"><label class="form-label" for="id_password">Пароль</label><input class="form-control" type="password" id="id_password" name="password" autocomplete="current-password" required></div><button class="btn btn-primary w-100" type="submit">Войти</button></form></main>
+{% endblock %}

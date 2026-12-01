@@ -1,0 +1,253 @@
+import calendar
+from datetime import date
+from decimal import Decimal
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.db import transaction
+from django.db.models import Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from .forms import AppSettingForm, CleanerForm, ScheduleForm, StoreForm
+from .models import AppSetting, Cleaner, City, ScheduleEntry, Store
+
+RU_DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+
+
+def current_city(request):
+    if request.GET.get("city") == "all":
+        request.session.pop("city_id", None)
+        return None
+    city_id = request.GET.get("city") or request.session.get("city_id")
+    if city_id and str(city_id).isdigit():
+        city = City.objects.filter(pk=city_id, is_active=True).first()
+        if city:
+            request.session["city_id"] = str(city.pk)
+            return city
+    return None
+
+
+def month_value(request):
+    raw = request.GET.get("month") or timezone.localdate().strftime("%Y-%m")
+    try:
+        year, month = map(int, raw.split("-"))
+        if 1 <= month <= 12 and 2000 <= year <= 2100:
+            return year, month, raw
+    except (ValueError, TypeError):
+        pass
+    today = timezone.localdate()
+    return today.year, today.month, today.strftime("%Y-%m")
+
+
+@login_required
+def schedule(request):
+    city = current_city(request)
+    year, month, month_text = month_value(request)
+    stores = Store.objects.select_related("city").filter(status=Store.Status.ACTIVE)
+    entries = ScheduleEntry.objects.select_related("store__city", "cleaner").filter(date__year=year, date__month=month)
+    cleaners = Cleaner.objects.all()
+    if city:
+        stores = stores.filter(city=city)
+        entries = entries.filter(store__city=city)
+        cleaners = cleaners.filter(stores__city=city).distinct()
+    store_id = request.GET.get("store", "")
+    cleaner_id = request.GET.get("cleaner", "")
+    if store_id.isdigit():
+        entries = entries.filter(store_id=store_id)
+    if cleaner_id.isdigit():
+        entries = entries.filter(cleaner_id=cleaner_id)
+    by_date = {}
+    for item in entries:
+        by_date.setdefault(item.date.day, []).append(item)
+    days = []
+    for day in range(1, calendar.monthrange(year, month)[1] + 1):
+        current = date(year, month, day)
+        days.append({"date": current, "weekday": RU_DAYS[current.weekday()], "weekend": current.weekday() >= 5, "entries": by_date.get(day, [])})
+    return render(request, "crm/schedule.html", {"city": city, "month": month_text, "days": days, "stores": stores, "cleaners": cleaners, "selected_store": store_id, "selected_cleaner": cleaner_id})
+
+
+@login_required
+def store_list(request):
+    city = current_city(request)
+    stores = Store.objects.select_related("city")
+    if city:
+        stores = stores.filter(city=city)
+    status = request.GET.get("status", "active")
+    if status in dict(Store.Status.choices):
+        stores = stores.filter(status=status)
+    query = request.GET.get("q", "").strip()
+    if query:
+        stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query))
+    return render(request, "crm/store_list.html", {"stores": stores, "query": query, "status_filter": status})
+
+
+@login_required
+def store_form(request, pk=None):
+    instance = get_object_or_404(Store, pk=pk) if pk else None
+    form = StoreForm(request.POST or None, instance=instance)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Магазин сохранён.")
+        return redirect("store_list")
+    setting = AppSetting.objects.filter(pk=1).first()
+    from django.conf import settings
+    return render(request, "crm/form.html", {"form": form, "title": "Редактировать магазин" if instance else "Новый магазин", "map_editor": True, "map_api_key": (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY})
+
+
+@login_required
+def cleaner_list(request):
+    city = current_city(request)
+    cleaners = Cleaner.objects.prefetch_related("stores__city")
+    if city:
+        cleaners = cleaners.filter(stores__city=city).distinct()
+    status = request.GET.get("status", "active")
+    if status in dict(Cleaner.Status.choices):
+        cleaners = cleaners.filter(status=status)
+    store_id = request.GET.get("store", "")
+    if store_id.isdigit():
+        cleaners = cleaners.filter(stores__id=store_id)
+    query = request.GET.get("q", "").strip()
+    if query:
+        cleaners = cleaners.filter(Q(last_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(phone__icontains=query))
+    stores = Store.objects.filter(city=city) if city else Store.objects.all()
+    return render(request, "crm/cleaner_list.html", {"cleaners": cleaners.distinct(), "stores": stores, "query": query, "status_filter": status, "selected_store": store_id})
+
+
+@login_required
+def cleaner_form(request, pk=None):
+    instance = get_object_or_404(Cleaner, pk=pk) if pk else None
+    form = CleanerForm(request.POST or None, request.FILES or None, instance=instance, city_id=current_city(request).pk if current_city(request) else None)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Карточка уборщика сохранена.")
+        return redirect("cleaner_list")
+    return render(request, "crm/form.html", {"form": form, "title": "Редактировать уборщика" if instance else "Новый уборщик"})
+
+
+@login_required
+def assignment_form(request, pk=None):
+    instance = get_object_or_404(ScheduleEntry, pk=pk) if pk else None
+    city = current_city(request)
+    form = ScheduleForm(request.POST or None, instance=instance, city_id=city.pk if city else None)
+    if form.is_valid():
+        try:
+            with transaction.atomic():
+                cleaner = Cleaner.objects.select_for_update().get(pk=form.cleaned_data["cleaner"].pk)
+                entry = form.save(commit=False)
+                entry.cleaner = cleaner
+                entry.full_clean()
+                entry.save()
+            messages.success(request, "Назначение сохранено.")
+            return redirect(f"/schedule/?month={entry.date:%Y-%m}&city={entry.store.city_id}")
+        except Exception as exc:
+            from django.core.exceptions import ValidationError
+            if isinstance(exc, ValidationError):
+                for error in exc.messages:
+                    form.add_error(None, error)
+            else:
+                raise
+    return render(request, "crm/form.html", {"form": form, "title": "Изменить назначение" if instance else "Новое назначение"})
+
+
+@login_required
+@require_POST
+def assignment_delete(request, pk):
+    entry = get_object_or_404(ScheduleEntry, pk=pk)
+    month_text = entry.date.strftime("%Y-%m")
+    city_id = entry.store.city_id
+    entry.delete()
+    messages.success(request, "Назначение снято с расписания.")
+    return redirect(f"/schedule/?month={month_text}&city={city_id}")
+
+
+@login_required
+def map_view(request):
+    city = current_city(request)
+    stores = Store.objects.filter(status=Store.Status.ACTIVE)
+    if city:
+        stores = stores.filter(city=city)
+    mapped = stores.filter(latitude__isnull=False, longitude__isnull=False).prefetch_related("cleaners")
+    points = []
+    for store in mapped:
+        cleaners = list(store.cleaners.filter(status=Cleaner.Status.ACTIVE).order_by("last_name").values_list("last_name", "first_name"))
+        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id, "lat": float(store.latitude), "lon": float(store.longitude), "cleaners": [" ".join(x for x in cleaner if x) for cleaner in cleaners]})
+    setting = AppSetting.objects.filter(pk=1).first()
+    from django.conf import settings
+    api_key = (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY
+    unmapped_stores = stores.filter(Q(latitude__isnull=True) | Q(longitude__isnull=True)).select_related("city")
+    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores, "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city})
+
+
+@login_required
+@user_passes_test(lambda user: user.is_superuser)
+def settings_view(request):
+    instance = AppSetting.get_solo()
+    form = AppSettingForm(request.POST or None, instance=instance)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Настройки сохранены.")
+        return redirect("settings")
+    return render(request, "crm/form.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса."})
+
+
+@login_required
+def export_report(request):
+    city = current_city(request)
+    year, month, month_text = month_value(request)
+    entries = ScheduleEntry.objects.select_related("store__city", "cleaner").filter(date__year=year, date__month=month)
+    if city:
+        entries = entries.filter(store__city=city)
+    store_id = request.GET.get("store", "")
+    cleaner_id = request.GET.get("cleaner", "")
+    if store_id.isdigit():
+        entries = entries.filter(store_id=store_id)
+    if cleaner_id.isdigit():
+        entries = entries.filter(cleaner_id=cleaner_id)
+    entries = entries.order_by("date", "store__city__name", "store__name", "cleaner__last_name")
+
+    wb = Workbook()
+    detail = wb.active
+    detail.title = "Назначения"
+    headers = ["Дата", "День недели", "Город", "Магазин", "Адрес", "Уборщик", "Статус", "Начало", "Окончание", "Часы", "Комментарий"]
+    detail.append(headers)
+    totals = {}
+    store_totals = {}
+    for row, entry in enumerate(entries, start=2):
+        cleaner_name = str(entry.cleaner)
+        hours = entry.duration_hours
+        detail.append([entry.date, RU_DAYS[entry.date.weekday()], entry.store.city.name, entry.store.name, entry.store.address, cleaner_name, entry.get_status_display(), entry.start_time, entry.end_time, float(hours), entry.comment])
+        detail.cell(row, 1).number_format = "dd.mm.yyyy"
+        detail.cell(row, 8).number_format = detail.cell(row, 9).number_format = "hh:mm"
+        totals.setdefault(cleaner_name, {"count": 0, "hours": Decimal("0"), "stores": {}})
+        if entry.status == ScheduleEntry.Status.WORK:
+            totals[cleaner_name]["count"] += 1
+            totals[cleaner_name]["hours"] += hours
+            totals[cleaner_name]["stores"][str(entry.store)] = totals[cleaner_name]["stores"].get(str(entry.store), Decimal("0")) + hours
+            store_totals[(cleaner_name, str(entry.store))] = store_totals.get((cleaner_name, str(entry.store)), Decimal("0")) + hours
+    summary = wb.create_sheet("Сводка")
+    summary.append(["Уборщик", "Рабочих назначений", "Всего часов", "Магазины (часы)"])
+    for cleaner_name, data in sorted(totals.items()):
+        summary.append([cleaner_name, data["count"], float(data["hours"]), "; ".join(f"{store}: {hours:g}" for store, hours in sorted(data["stores"].items()))])
+    for sheet in (detail, summary):
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="183C34")
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+        for column in sheet.columns:
+            letter = get_column_letter(column[0].column)
+            width = min(48, max(12, max(len(str(c.value or "")) for c in column) + 2))
+            sheet.column_dimensions[letter].width = width
+    for row in range(2, summary.max_row + 1):
+        summary.cell(row, 3).number_format = "0.00"
+    response = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="cleaning-report-{month_text}.xlsx"'
+    wb.save(response)
+    return response
