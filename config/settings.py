@@ -3,7 +3,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+ENV_FILE = BASE_DIR / ".env"
+if os.access(ENV_FILE, os.R_OK):
+    load_dotenv(ENV_FILE)
 
 
 def env_bool(name, default=False):
