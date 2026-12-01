@@ -1,20 +1,20 @@
-upstream cleaning_crm {
-    server unix:/run/cleaning-crm/gunicorn.sock;
+upstream cln_crm {
+    server unix:/run/cln-crm/gunicorn.sock;
 }
 
 server {
     listen 80;
-    server_name crm.intra.example;
+    server_name example.com;
 
     client_max_body_size 10M;
     location /static/ {
-        alias /opt/cleaning/staticfiles/;
+        alias /opt/cln/staticfiles/;
     }
     location /media/ {
-        alias /opt/cleaning/media/;
+        alias /opt/cln/media/;
     }
     location / {
-        proxy_pass http://cleaning_crm;
+        proxy_pass http://cln_crm;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

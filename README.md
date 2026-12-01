@@ -15,13 +15,18 @@
 
 ## Базовые версии
 
-Целевой дистрибутив Linux пока не задан. Проект рассчитан на Python 3.12, Django 5.2 LTS и PostgreSQL 16. Перед установкой зафиксируйте версии под выбранный дистрибутив и его системные пакеты. Поддерживаемый диапазон зависимостей Python указан в `requirements.txt`.
+Для Debian 13 используйте системный Python 3.13 и PostgreSQL 17; Django 5.2 поддерживает Python 3.13 и PostgreSQL 14 и новее. Точные версии зависимостей Python зафиксированы диапазонами в `requirements.txt`.
 
 ## Запуск на Linux
 
 ### 1. Установить системные пакеты
 
-Для Debian/Ubuntu установите Python 3.12, `python3.12-venv`, `python3-pip`, PostgreSQL 16 и клиент PostgreSQL. Для загрузки фотографий уборщиков нужен Pillow и системная библиотека JPEG, если Pillow не установится готовым пакетом.
+На Debian 13 установите системный Python, `pip`, PostgreSQL и Nginx:
+
+```bash
+apt update
+apt install -y python3 python3-pip postgresql nginx git
+```
 
 ### 2. Создать базу и пользователя PostgreSQL
 
@@ -34,32 +39,66 @@ CREATE DATABASE cleaning OWNER cleaning ENCODING 'UTF8';
 
 Пароль вводится вручную на сервере и не добавляется в репозиторий.
 
-### 3. Установить приложение
+### 3. Установить приложение в системный Python
 
 ```bash
-git clone https://github.com/den063rus-design/cleaning.git
-cd cleaning
-python3.12 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
+cd /opt/cln
+python3 -m pip install --break-system-packages -r requirements.txt
 cp .env.example .env
 ```
 
-Отредактируйте `.env`: задайте `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, параметры PostgreSQL и при необходимости `CSRF_TRUSTED_ORIGINS`. Для генерации секрета выполните `python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'` и вставьте результат в `.env`. Не публикуйте этот файл; ограничьте права доступа к нему, например командой `chmod 600 .env`.
+Debian защищает системную установку Python; флаг `--break-system-packages` снимает эту защиту и может привести к конфликту между `pip` и пакетами Debian. Используйте его только потому, что приложение устанавливается прямо в системный Python. Отредактируйте `.env`: задайте `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, параметры PostgreSQL и `CSRF_TRUSTED_ORIGINS`. Для генерации секрета выполните `python3 -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'` и вставьте результат в `.env`. Не публикуйте этот файл; ограничьте права доступа к нему командой `chmod 600 .env`.
 
 ### 4. Подготовить базу и администратора
 
 ```bash
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py collectstatic --noinput
+python3 manage.py migrate
+python3 manage.py createsuperuser
+python3 manage.py collectstatic --noinput
 ```
 
-Команда `createsuperuser` запросит логин и пароль интерактивно. Пароль хранится штатным хешированием Django. После этого приложение можно запустить для локальной проверки командой `python manage.py runserver 0.0.0.0:8000`. В рабочей сети используйте Gunicorn, Nginx и systemd по образцам в `deploy/`.
+Команда `createsuperuser` запросит логин и пароль интерактивно. Пароль хранится штатным хешированием Django. Для постоянной работы подключите Gunicorn через systemd и Nginx по следующему разделу.
+
+### 5. Открыть сайт по домену без порта
+
+Порт `8000` используется только временным сервером разработки Django. Nginx принимает обычные запросы на порту 80 и передаёт их приложению Gunicorn через локальный сокет.
+
+Сначала проверьте, что DNS-запись домена указывает на VPS. Затем установите systemd-службу и настройку Nginx:
+
+```bash
+cp /opt/cln/deploy/cleaning-crm.service.example /etc/systemd/system/cln-crm.service
+cp /opt/cln/deploy/nginx.conf.example /etc/nginx/sites-available/cln-crm
+nano /etc/nginx/sites-available/cln-crm
+```
+
+В конфигурации Nginx замените `example.com` на свой домен. Если сайт будет использоваться по HTTPS, убедитесь, что в `.env` указаны домен без схемы в `DJANGO_ALLOWED_HOSTS` и `https://ваш-домен` в `CSRF_TRUSTED_ORIGINS`.
+
+Если на сервере активен стандартный сайт Nginx, отключите его ссылку перед включением CRM, чтобы запросы домена попадали в нужный сайт. Подготовьте каталоги и включите службы:
+
+```bash
+mkdir -p /opt/cln/media
+chown -R www-data:www-data /opt/cln/media
+chmod 600 /opt/cln/.env
+rm -f /etc/nginx/sites-enabled/default
+ln -s /etc/nginx/sites-available/cln-crm /etc/nginx/sites-enabled/cln-crm
+nginx -t
+systemctl daemon-reload
+systemctl enable --now cln-crm nginx
+systemctl reload nginx
+```
+
+После настройки DNS сайт откроется по `http://ваш-домен/` без `:8000`. Для HTTPS установите сертификат после того, как домен уже открывается по HTTP:
+
+```bash
+apt install -y certbot python3-certbot-nginx
+certbot --nginx -d ваш-домен
+```
+
+Затем используйте `https://ваш-домен/` и проверьте, что этот адрес указан в `CSRF_TRUSTED_ORIGINS`.
 
 ## Яндекс.Карты
 
-Создайте ключ JavaScript API 3.0 и ограничьте его по HTTP Referer адресом CRM, например `http://crm.intra.example/*` и/или `https://crm.example.local/*`. Ключ браузерного API виден браузеру по назначению, поэтому ограничение домена обязательно. Владелец должен отдельно проверить актуальные условия и тариф Яндекса для закрытой административной CRM. Официальная документация: [быстрый запуск API 3.0](https://yandex.com/maps-api/docs/js-api/quickstart.html), [кластеризация маркеров](https://yandex.com/maps-api/docs/js-api/object/markers/YMapClusterer.html).
+Создайте и активируйте ключ JavaScript API 3.0. В ограничении по HTTP Referer укажите домен CRM, например `crm.example.ru` — без схемы, порта и пути. API 3.0 работает только с ключами, для которых настроено такое ограничение; после изменения настроек активация может занять до 15 минут. Ключ браузерного API виден браузеру по назначению. Владелец должен отдельно проверить актуальные условия и тариф Яндекса для закрытой административной CRM. Официальная документация: [быстрый запуск API 3.0](https://yandex.com/maps-api/docs/js-api/quickstart.html), [ограничения ключа](https://yandex.com/maps-api/docs/js-api/limit.html), [кластеризация маркеров](https://yandex.com/maps-api/docs/js-api/object/markers/YMapClusterer.html).
 
 Ключ задаётся главным администратором в разделе «Настройки». Можно указать резервное значение в `YANDEX_MAPS_API_KEY` в `.env`. Не помещайте реальный ключ в исходный код и не передавайте его в отчёты или демонстрационные данные. При недоступной карте остальные разделы CRM продолжают работать; координаты можно ввести в карточке магазина вручную.
 
@@ -69,11 +108,11 @@ python manage.py collectstatic --noinput
 
 ```bash
 git pull
-. .venv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py collectstatic --noinput
-sudo systemctl restart cleaning-crm
+python3 -m pip install --break-system-packages -r requirements.txt
+python3 manage.py migrate
+python3 manage.py collectstatic --noinput
+systemctl restart cln-crm
+systemctl reload nginx
 ```
 
 Пример ежедневной резервной копии PostgreSQL:

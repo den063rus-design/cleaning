@@ -15,11 +15,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     const script = document.createElement("script");
     script.src = `https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(apiKey)}&lang=ru_RU`;
+    script.async = true;
     document.head.appendChild(script);
     await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; });
     await ymaps3.ready;
     const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer, YMapMarker } = ymaps3;
-    const { YMapClusterer, clusterByGrid } = await ymaps3.import("@yandex/ymaps3-clusterer@0.0.1");
+    const { YMapClusterer, clusterByGrid } = await ymaps3.import("@yandex/ymaps3-clusterer");
     const center = points.length ? [points.reduce((sum, p) => sum + p.lon, 0) / points.length, points.reduce((sum, p) => sum + p.lat, 0) / points.length] : [86.0873, 55.3547];
     const map = new YMap(root, { location: { center, zoom: points.length ? 10 : 6 } });
     map.addChild(new YMapDefaultSchemeLayer()).addChild(new YMapDefaultFeaturesLayer({ zIndex: 1800 }));
@@ -46,7 +47,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     };
     if (features.length) map.addChild(new YMapClusterer({ method: clusterByGrid({ gridSize: 64 }), features, marker, cluster }));
   } catch (e) {
-    showError("Не удалось загрузить карту. Проверьте доступ к сервису Яндекс.Карт и ограничения ключа по HTTP Referer.");
+    console.error("Не удалось инициализировать Яндекс.Карты:", e);
+    showError("Карта не загрузилась. Проверьте ключ в разделе «Настройки», доступность API Яндекс.Карт и разрешённый HTTP Referer для домена CRM. Подробности доступны в консоли браузера.");
   }
 });
 
