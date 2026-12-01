@@ -1,60 +1,64 @@
 document.addEventListener("DOMContentLoaded", async () => {
   const root = document.querySelector("#map-root");
+  if (!root) return;
   const error = document.querySelector("#map-error");
   const details = document.querySelector("#store-card");
-  const points = JSON.parse(document.querySelector("#map-points")?.textContent || "[]");
-  const apiKey = root?.dataset.apiKey;
-  const showError = (text) => {
-    error.textContent = text;
-    error.hidden = false;
-  };
-  if (!apiKey) {
-    showError("Ключ Яндекс.Карт пока не настроен. Администратор может добавить его в разделе «Настройки».");
-    return;
-  }
+  error.textContent = "Загружаем карту…";
+  error.hidden = false;
+
   try {
-    const script = document.createElement("script");
-    script.src = `https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(apiKey)}&lang=ru_RU`;
-    script.async = true;
-    document.head.appendChild(script);
-    await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; });
-    await ymaps3.ready;
-    const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer, YMapMarker } = ymaps3;
-    ymaps3.import.registerCdn("https://cdn.jsdelivr.net/npm/{package}", ["@yandex/ymaps3-clusterer@0.0.1"]);
-    const { YMapClusterer, clusterByGrid } = await ymaps3.import("@yandex/ymaps3-clusterer");
-    const center = points.length ? [points.reduce((sum, p) => sum + p.lon, 0) / points.length, points.reduce((sum, p) => sum + p.lat, 0) / points.length] : [86.0873, 55.3547];
-    const map = new YMap(root, { location: { center, zoom: points.length ? 10 : 6 } });
-    map.addChild(new YMapDefaultSchemeLayer()).addChild(new YMapDefaultFeaturesLayer({ zIndex: 1800 }));
-    const features = points.map((p) => ({ type: "Feature", id: p.id, geometry: { coordinates: [p.lon, p.lat] }, properties: p }));
+    const points = JSON.parse(document.querySelector("#map-points")?.textContent || "[]");
+    const ymaps = await window.loadCrmMaps(root.dataset.apiKey);
+    const center = points.length ? [points[0].lat, points[0].lon] : [55.3547, 86.0873];
+    const map = new ymaps.Map(root, {
+      center,
+      zoom: points.length ? 13 : 10,
+      controls: ["zoomControl", "fullscreenControl"],
+    });
+    const scheduleUrl = (p) => `/schedule/?${new URLSearchParams({ month: window.CRM_MAP_MONTH, city: p.city_id || "all", store: p.id })}`;
+    const storeContent = (p) => `<p>${escapeHtml(p.address)}</p><strong>Уборщики</strong><p>${p.cleaners.length ? p.cleaners.map(escapeHtml).join(", ") : "Пока не назначены"}</p><a href="${escapeHtml(scheduleUrl(p))}">Открыть расписание</a>`;
     const showStore = (p) => {
+      details.innerHTML = `<div class="store-map-title"><div><div class="eyebrow">${escapeHtml(p.city)}</div><h2>${escapeHtml(p.name)}</h2></div><button class="close-card" type="button" aria-label="Закрыть">×</button></div><div class="store-map-workers">${storeContent(p)}</div>`;
       details.hidden = false;
-      details.innerHTML = `<div class="store-map-title"><div><div class="eyebrow">${escapeHtml(p.city)}</div><h2>${escapeHtml(p.name)}</h2><p>${escapeHtml(p.address)}</p></div><button class="close-card" type="button" aria-label="Закрыть">×</button></div><div class="store-map-workers"><strong>Уборщики</strong><p>${p.cleaners.length ? p.cleaners.map(escapeHtml).join(", ") : "Пока не назначены"}</p></div><a class="btn btn-primary btn-sm" href="/schedule/?month=${window.CRM_MAP_MONTH}&city=${p.city_id || "all"}&store=${p.id}">Открыть расписание</a>`;
       details.querySelector(".close-card").addEventListener("click", () => { details.hidden = true; });
     };
-    const marker = (feature) => {
-      const el = document.createElement("button");
-      el.className = "map-pin";
-      el.type = "button";
-      el.textContent = "⌖";
-      el.setAttribute("aria-label", feature.properties.name);
-      el.addEventListener("click", () => showStore(feature.properties));
-      return new YMapMarker({ coordinates: feature.geometry.coordinates }, el);
-    };
-    const cluster = (coordinates, clustered) => {
-      const el = document.createElement("div");
-      el.className = "map-cluster";
-      el.textContent = String(clustered.length);
-      return new YMapMarker({ coordinates }, el);
-    };
-    if (features.length) map.addChild(new YMapClusterer({ method: clusterByGrid({ gridSize: 64 }), features, marker, cluster }));
+
+    if (points.length) {
+      const clusterer = new ymaps.Clusterer({ preset: "islands#greenClusterIcons", gridSize: 64 });
+      const markers = points.map((p) => {
+        const marker = new ymaps.Placemark([p.lat, p.lon], {
+          hintContent: escapeHtml(p.name),
+          balloonContentHeader: escapeHtml(p.name),
+          balloonContentBody: storeContent(p),
+        }, { preset: "islands#greenDotIcon", hideIconOnBalloonOpen: false });
+        marker.events.add("click", () => showStore(p));
+        return marker;
+      });
+      clusterer.add(markers);
+      map.geoObjects.add(clusterer);
+      if (points.length > 1) {
+        map.setBounds(clusterer.getBounds(), { checkZoomRange: true, zoomMargin: 48 }).then(
+          () => { if (map.getZoom() > 16) map.setZoom(16); },
+          (e) => console.error("Не удалось подобрать масштаб карты:", e)
+        );
+      }
+    }
+    error.hidden = true;
   } catch (e) {
-    console.error("Не удалось инициализировать Яндекс.Карты:", e);
-    showError("Карта не загрузилась. Проверьте ключ в разделе «Настройки», доступность API Яндекс.Карт и разрешённый HTTP Referer для домена CRM. Подробности доступны в консоли браузера.");
+    console.error("Не удалось открыть карту магазинов:", e);
+    error.textContent = e.message || "Не удалось открыть карту магазинов.";
+    error.hidden = false;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-outline-primary btn-sm mt-3";
+    retry.textContent = "Повторить загрузку";
+    retry.addEventListener("click", () => window.location.reload());
+    error.appendChild(retry);
   }
 });
 
 function escapeHtml(value) {
   const el = document.createElement("span");
-  el.textContent = value || "";
+  el.textContent = value == null ? "" : String(value);
   return el.innerHTML;
 }

@@ -4,41 +4,37 @@ document.addEventListener("DOMContentLoaded", async () => {
   const message = document.querySelector("#map-editor-message");
   const latitude = document.querySelector("#id_latitude");
   const longitude = document.querySelector("#id_longitude");
-  const apiKey = root.dataset.apiKey;
-  if (!apiKey) {
-    message.textContent = "Ключ Яндекс.Карт не настроен. Координаты можно указать вручную выше.";
-    root.hidden = true;
-    return;
-  }
+  message.textContent = "Загружаем карту…";
+
   try {
-    const script = document.createElement("script");
-    script.src = `https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(apiKey)}&lang=ru_RU`;
-    document.head.appendChild(script);
-    await new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; });
-    await ymaps3.ready;
-    const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer, YMapMarker } = ymaps3;
-    const initial = [Number(longitude.value) || 86.0873, Number(latitude.value) || 55.3547];
-    const map = new YMap(root, { location: { center: initial, zoom: 12 } });
-    map.addChild(new YMapDefaultSchemeLayer()).addChild(new YMapDefaultFeaturesLayer({ zIndex: 1800 }));
-    let marker;
-    const place = (coords) => {
-      if (marker) map.removeChild(marker);
-      const pin = document.createElement("div");
-      pin.className = "map-pin";
-      pin.textContent = "⌖";
-      marker = new YMapMarker({ coordinates: coords, draggable: true, onDragEnd: (event) => setValues(event?.coordinates || event) }, pin);
-      map.addChild(marker);
-      setValues(coords);
-    };
+    const ymaps = await window.loadCrmMaps(root.dataset.apiKey);
+    const readCoordinate = (value) => value.trim() === "" ? NaN : Number(value.replace(",", "."));
+    const lat = readCoordinate(latitude.value);
+    const lon = readCoordinate(longitude.value);
+    const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+    const initial = hasCoordinates ? [lat, lon] : [55.3547, 86.0873];
+    const map = new ymaps.Map(root, { center: initial, zoom: 12, controls: ["zoomControl", "fullscreenControl"] });
     const setValues = (coords) => {
-      longitude.value = Number(coords[0]).toFixed(6);
-      latitude.value = Number(coords[1]).toFixed(6);
+      latitude.value = Number(coords[0]).toFixed(6);
+      longitude.value = Number(coords[1]).toFixed(6);
       message.textContent = `Выбраны координаты: ${latitude.value}, ${longitude.value}`;
     };
-    map.addChild(new ymaps3.YMapListener({ layer: "any", onClick: (object, event) => { if (event?.coordinates) place(event.coordinates); } }));
-    if (latitude.value && longitude.value) place(initial);
+    let marker;
+    const place = (coords) => {
+      if (marker) {
+        marker.geometry.setCoordinates(coords);
+      } else {
+        marker = new ymaps.Placemark(coords, {}, { preset: "islands#greenDotIcon", draggable: true });
+        marker.events.add("dragend", () => setValues(marker.geometry.getCoordinates()));
+        map.geoObjects.add(marker);
+      }
+      setValues(coords);
+    };
+    map.events.add("click", (event) => place(event.get("coords")));
+    if (hasCoordinates) place(initial);
     else message.textContent = "Нажмите на карту, чтобы выбрать координаты магазина.";
   } catch (e) {
-    message.textContent = "Карта недоступна. Введите координаты вручную.";
+    console.error("Не удалось открыть карту выбора координат:", e);
+    message.textContent = `${e.message || "Карта недоступна."} Координаты можно указать вручную выше.`;
   }
 });
