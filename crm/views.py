@@ -208,7 +208,7 @@ def settings_view(request):
         form.save()
         messages.success(request, "Настройки сохранены.")
         return redirect("settings")
-    return render(request, "crm/settings.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса."})
+    return render(request, "crm/settings.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса.", "registry_export_cities": City.objects.filter(is_active=True, name__in=("Кемерово", "Томск")).order_by("name")})
 
 
 @login_required

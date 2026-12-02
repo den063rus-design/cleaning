@@ -77,7 +77,9 @@ def parse_workbook(content, location):
                 a, name, employment, address_phone, note, mode, fot, extra = values
                 label = normalized(a)
                 warning = lambda reason: result["warnings"].append({"sheet": sheet.title, "row": row_number, "reason": reason})
-                unnumbered_store = not label and name.strip() and address_phone.strip() and bool(re.search(r"г\.|ул\.|область|пос|с\.", address_phone, re.I))
+                # В выгрузке CRM новые магазины могут не иметь номера источника,
+                # а адрес может начинаться не с сокращения «г.» или «ул.».
+                unnumbered_store = not label and name.strip() and address_phone.strip()
                 if re.fullmatch(r"\d+", label) or unnumbered_store:
                     current = None
                     role_counts = Counter()

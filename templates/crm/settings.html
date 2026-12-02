@@ -10,6 +10,6 @@
       <div class="form-actions"><button type="submit" class="btn btn-primary">Сохранить настройки</button></div>
     </form>
   </div>
-  <div class="card form-card settings-import-card"><h2 class="settings-heading">Реестр магазинов и сотрудников</h2><p>Загрузите исходные таблицы Кемерово и Томска. Перед записью CRM покажет предварительный просмотр и запросит подтверждение.</p><a class="btn btn-outline-primary" href="{% url 'registry_import' %}">Импортировать из Excel</a></div>
+  <div class="card form-card settings-import-card"><h2 class="settings-heading">Реестр магазинов и сотрудников</h2><p>Загрузите исходные таблицы Кемерово и Томска. Перед записью CRM покажет предварительный просмотр и запросит подтверждение.</p><a class="btn btn-outline-primary" href="{% url 'registry_import' %}">Импортировать из Excel</a><hr><p>Скачайте обновлённую книгу в формате исходного реестра. В неё попадут текущие магазины, сотрудники и привязки; архивные записи будут помечены в дополнительном столбце.</p><div class="form-actions">{% for export_city in registry_export_cities %}<a class="btn btn-outline-primary" href="{% url 'registry_export' export_city.pk %}">Скачать Excel · {{ export_city.name }}</a>{% empty %}<span class="form-text">Активные города не найдены.</span>{% endfor %}</div></div>
 </div>
 {% endblock %}

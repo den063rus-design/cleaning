@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Lower
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import FileResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,6 +18,7 @@ from .models import AppSetting, Cleaner, CleanerStore, City, RegistryImport, Sto
 from .registry_forms import RegistryLinkForm, RegistryUploadForm
 from .registry_import import apply_import, build_preview
 from .views import current_city
+from .registry_export import build_registry_workbook
 
 
 def registry_access(view):
@@ -207,3 +208,16 @@ def import_preview(request, pk):
     if not batch.applied_at:
         context.update(build_preview(batch))
     return render(request, "crm/registry_import.html", context)
+
+
+@registry_access
+def export_registry(request, city_id):
+    city = get_object_or_404(City, pk=city_id, is_active=True)
+    workbook = build_registry_workbook(city)
+    filename = f"{city.name} Клининг.xlsx"
+    return FileResponse(
+        workbook,
+        as_attachment=True,
+        filename=filename,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )

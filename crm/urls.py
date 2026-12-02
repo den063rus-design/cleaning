@@ -6,6 +6,7 @@ urlpatterns = [
     path("registry/", registry_views.registry, name="registry"),
     path("registry/import/", registry_views.import_upload, name="registry_import"),
     path("registry/import/<uuid:pk>/", registry_views.import_preview, name="registry_import_preview"),
+    path("registry/export/<int:city_id>/", registry_views.export_registry, name="registry_export"),
     path("registry/update/<str:kind>/<int:pk>/", registry_views.update_cell, name="registry_update"),
     path("registry/stores/<int:pk>/people/", registry_views.add_link, name="registry_add_link"),
     path("registry/links/<int:pk>/detach/", registry_views.detach_link, name="registry_detach"),
