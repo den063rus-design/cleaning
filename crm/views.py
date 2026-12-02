@@ -33,6 +33,13 @@ def current_city(request):
     return None
 
 
+@login_required
+def home(request):
+    if request.user.is_staff or request.user.is_superuser:
+        return redirect("registry")
+    return redirect("schedule")
+
+
 def month_value(request):
     raw = request.GET.get("month") or timezone.localdate().strftime("%Y-%m")
     try:
@@ -94,7 +101,7 @@ def store_form(request, pk=None):
     if form.is_valid():
         form.save()
         messages.success(request, "Магазин сохранён.")
-        return redirect("store_list")
+        return redirect(f"/stores/?status={form.instance.status}")
     setting = AppSetting.objects.filter(pk=1).first()
     from django.conf import settings
     return render(request, "crm/form.html", {"form": form, "title": "Редактировать магазин" if instance else "Новый магазин", "map_editor": True, "map_api_key": (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY})
@@ -103,20 +110,20 @@ def store_form(request, pk=None):
 @login_required
 def cleaner_list(request):
     city = current_city(request)
-    active_links = CleanerStore.objects.filter(is_active=True, role=CleanerStore.Role.TS).select_related("store__city")
+    active_links = CleanerStore.objects.filter(is_active=True, role=CleanerStore.Role.TS, store__status=Store.Status.ACTIVE).select_related("store__city")
     cleaners = Cleaner.objects.filter(is_cleaner=True).prefetch_related(Prefetch("store_links", queryset=active_links, to_attr="active_links"))
     if city:
-        cleaners = cleaners.filter(store_links__store__city=city, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
+        cleaners = cleaners.filter(store_links__store__city=city, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
     status = request.GET.get("status", "active")
     if status in dict(Cleaner.Status.choices):
         cleaners = cleaners.filter(status=status)
     store_id = request.GET.get("store", "")
     if store_id.isdigit():
-        cleaners = cleaners.filter(store_links__store__id=store_id, store_links__is_active=True, store_links__role=CleanerStore.Role.TS)
+        cleaners = cleaners.filter(store_links__store__id=store_id, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS)
     query = request.GET.get("q", "").strip()
     if query:
         cleaners = cleaners.filter(Q(display_name__icontains=query) | Q(last_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(phone__icontains=query))
-    stores = Store.objects.filter(city=city) if city else Store.objects.all()
+    stores = Store.objects.filter(status=Store.Status.ACTIVE, city=city) if city else Store.objects.filter(status=Store.Status.ACTIVE)
     return render(request, "crm/cleaner_list.html", {"cleaners": cleaners.distinct(), "stores": stores, "query": query, "status_filter": status, "selected_store": store_id})
 
 
@@ -170,21 +177,27 @@ def assignment_delete(request, pk):
 @login_required
 def map_view(request):
     city = current_city(request)
-    stores = Store.objects.filter(status=Store.Status.ACTIVE)
+    stores = Store.objects.select_related("city").filter(status=Store.Status.ACTIVE)
     if city:
         stores = stores.filter(city=city)
     map_links = CleanerStore.objects.filter(is_active=True, role__in=[CleanerStore.Role.TS, CleanerStore.Role.JANITOR], cleaner__status=Cleaner.Status.ACTIVE).select_related("cleaner")
-    mapped = stores.filter(latitude__isnull=False, longitude__isnull=False).prefetch_related(Prefetch("cleaner_links", queryset=map_links, to_attr="map_links"))
+    mapped = stores.prefetch_related(Prefetch("cleaner_links", queryset=map_links, to_attr="map_links"))
     points = []
     for store in mapped:
         cleaners = sorted({str(link.cleaner) for link in store.map_links})
-        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id, "lat": float(store.latitude), "lon": float(store.longitude), "cleaners": cleaners})
+        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id,
+                       "lat": float(store.latitude) if store.latitude is not None else None,
+                       "lon": float(store.longitude) if store.longitude is not None else None, "cleaners": cleaners})
     setting = AppSetting.objects.filter(pk=1).first()
     from django.conf import settings
     api_key = (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY
     unmapped_stores = stores.filter(Q(latitude__isnull=True) | Q(longitude__isnull=True)).select_related("city")
     selected_store = request.GET.get("store", "")
-    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores, "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city, "focus_store": selected_store if selected_store.isdigit() else ""})
+    center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
+    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores,
+                  "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city,
+                  "focus_store": selected_store if selected_store.isdigit() else "", "map_center": center,
+                  "can_save_coords": request.user.is_staff or request.user.is_superuser})
 
 
 @login_required
@@ -196,7 +209,7 @@ def settings_view(request):
         form.save()
         messages.success(request, "Настройки сохранены.")
         return redirect("settings")
-    return render(request, "crm/form.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса."})
+    return render(request, "crm/settings.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса."})
 
 
 @login_required

@@ -9,14 +9,16 @@ from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Stor
 class StoreForm(forms.ModelForm):
     class Meta:
         model = Store
-        fields = ["city", "name", "source_number", "address", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "review_notes", "status"]
-        widgets = {"note": forms.Textarea(attrs={"rows": 3})}
+        fields = ["city", "name", "source_number", "address", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "status"]
+        widgets = {
+            "latitude": forms.HiddenInput(),
+            "longitude": forms.HiddenInput(),
+            "note": forms.Textarea(attrs={"rows": 3}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["city"].queryset = City.objects.filter(is_active=True)
-        self.fields["latitude"].widget.attrs.update({"step": "any", "placeholder": "55.3547"})
-        self.fields["longitude"].widget.attrs.update({"step": "any", "placeholder": "86.0873"})
 
 
 class CleanerForm(forms.ModelForm):
@@ -29,17 +31,17 @@ class CleanerForm(forms.ModelForm):
 
     def __init__(self, *args, city_id=None, **kwargs):
         super().__init__(*args, **kwargs)
-        stores = Store.objects.select_related("city").order_by("city__name", "name", "address")
+        stores = Store.objects.filter(status=Store.Status.ACTIVE).select_related("city").order_by("city__name", "name", "address")
         self.fields["stores"].queryset = stores
         if self.instance.pk and not self.is_bound:
-            self.initial["stores"] = self.instance.store_links.filter(role=CleanerStore.Role.TS, is_active=True).values_list("store_id", flat=True)
+            self.initial["stores"] = self.instance.store_links.filter(role=CleanerStore.Role.TS, is_active=True, store__status=Store.Status.ACTIVE).values_list("store_id", flat=True)
 
     @transaction.atomic
     def save(self, commit=True):
         cleaner = super().save(commit=commit)
         if commit:
             selected = self.cleaned_data["stores"]
-            CleanerStore.objects.filter(cleaner=cleaner, role=CleanerStore.Role.TS, is_active=True).exclude(store__in=selected).update(is_active=False, end_date=timezone.localdate())
+            CleanerStore.objects.filter(cleaner=cleaner, role=CleanerStore.Role.TS, is_active=True, store__status=Store.Status.ACTIVE).exclude(store__in=selected).update(is_active=False, end_date=timezone.localdate())
             for store in selected:
                 link, created = CleanerStore.objects.get_or_create(cleaner=cleaner, store=store, role=CleanerStore.Role.TS)
                 if not link.is_active:
@@ -61,7 +63,7 @@ class ScheduleForm(forms.ModelForm):
 
     def __init__(self, *args, city_id=None, **kwargs):
         super().__init__(*args, **kwargs)
-        stores = Store.objects.select_related("city").order_by("city__name", "name", "address")
+        stores = Store.objects.filter(status=Store.Status.ACTIVE).select_related("city").order_by("city__name", "name", "address")
         cleaners = Cleaner.objects.filter(is_cleaner=True).order_by("display_name", "last_name", "first_name")
         if city_id:
             stores = stores.filter(city_id=city_id)

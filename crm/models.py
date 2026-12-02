@@ -83,7 +83,7 @@ class CleanerStore(models.Model):
     class Role(models.TextChoices):
         DMM = "dmm", "ДММ"
         TMM = "tmm", "ТММ"
-        TS = "ts", "ТС — технический сотрудник/уборщик"
+        TS = "ts", "ТС"
         JANITOR = "janitor", "Дворник"
 
     class Employment(models.TextChoices):
