@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Магазины · Чистый график{% endblock %}{% block page_heading %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-3">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-4">{% endblock %}
 {% block content %}
 <div class="registry-layout">
   <section class="registry-main">
@@ -33,10 +33,10 @@
       {% for role in missing_roles %}<p class="registry-vacancy">{{ role }} — не назначен</p>{% endfor %}
     </div>
     {% else %}
-    <div class="card registry-map-card"><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-filtered-store="{% if map_store %}true{% else %}false{% endif %}"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div>
+    <div class="card registry-map-card"><form id="registry-map-search" class="registry-map-search" role="search"><label class="visually-hidden" for="registry-map-search-input">Поиск адреса на карте</label><div class="registry-map-search-row"><input id="registry-map-search-input" type="search" maxlength="255" placeholder="Введите адрес для поиска на карте" autocomplete="street-address"><button class="btn btn-primary" type="submit">Найти</button></div><div id="registry-map-search-status" class="registry-map-search-status" role="status" aria-live="polite"></div></form><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-city="{{ city.name }}" data-filtered-store="{% if map_store %}true{% else %}false{% endif %}"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div>
     {% endif %}
   </section>
 </div>
 <form id="registry-csrf" hidden>{% csrf_token %}</form>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-4"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-2"></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-4"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-3"></script>{% endif %}{% endblock %}
