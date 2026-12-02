@@ -100,15 +100,17 @@ class ScheduleForm(forms.ModelForm):
     def __init__(self, *args, city_id=None, **kwargs):
         super().__init__(*args, **kwargs)
         stores = Store.objects.filter(status=Store.Status.ACTIVE).select_related("city").order_by("city__name", "name", "address")
-        cleaners = Cleaner.objects.filter(is_cleaner=True).order_by("display_name")
+        cleaners = Cleaner.objects.filter(is_cleaner=True, status=Cleaner.Status.ACTIVE).order_by("display_name")
         if city_id:
             stores = stores.filter(city_id=city_id)
-            cleaners = cleaners.filter(store_links__store__city_id=city_id, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
         self.fields["store"].queryset = stores
         selected_store_id = self.data.get(self.add_prefix("store")) if self.is_bound else self.instance.store_id
         if selected_store_id and str(selected_store_id).isdigit():
             cleaners = cleaners.filter(store_links__store_id=selected_store_id, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
+        else:
+            cleaners = Cleaner.objects.none()
         self.fields["cleaner"].queryset = cleaners
+        self.fields["cleaner"].empty_label = "Сначала выберите магазин"
         if self.instance.pk:
             if self.instance.store_id and not stores.filter(pk=self.instance.store_id).exists():
                 self.fields["store"].queryset = stores | Store.objects.filter(pk=self.instance.store_id)

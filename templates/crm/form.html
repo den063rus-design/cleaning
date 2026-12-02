@@ -2,11 +2,11 @@
 {% block title %}{{ title }} · Чистый график{% endblock %}{% block page_heading %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-intro"><div><div class="eyebrow">КАРТОЧКА ДАННЫХ</div><h1>{{ title }}</h1><p>Заполните поля и сохраните изменения</p></div></div>
-<div class="card form-card"><form method="post">{% csrf_token %}
+<div class="card form-card"><form method="post"{% if schedule_assignment_form %} data-schedule-assignment data-cleaner-url="{% url 'schedule_cleaners' 0 %}"{% endif %}>{% csrf_token %}
   {% if help_text %}<p class="muted">{{ help_text }}</p>{% endif %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   <div class="form-grid">{% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}<div class="form-field {% if field.name == 'note' or field.name == 'stores' or field.name == 'comment' %}form-wide{% endif %}"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required"> *</span>{% endif %}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>{% endif %}{% endfor %}</div>
-  {% if map_editor %}<div class="mt-4"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Точка на карте</strong><span class="muted small">Введите гео-точку в поле выше через запятую или нажмите на карте.</span></div><div id="store-map-editor" class="map-editor" data-api-key="{{ map_api_key }}"></div><div id="map-editor-message" class="muted small mt-2"></div></div>{% endif %}
+  {% if map_editor %}<div class="mt-4"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Точка на карте</strong><span class="muted small">Введите гео-точку в поле выше или нажмите на нужное место на карте.</span></div><div id="store-map-editor" class="map-editor" data-api-key="{{ map_api_key }}"></div><div id="map-editor-message" class="muted small mt-2"></div></div>{% endif %}
   <div class="form-actions"><a class="btn btn-light" href="javascript:history.back()">Отмена</a><button type="submit" class="btn btn-primary">Сохранить</button></div>
 </form></div>
 {% endblock %}
-{% block scripts %}{% if map_editor %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/map-editor.js' %}?v=20261202-2"></script>{% endif %}<script src="{% static 'crm/forms.js' %}"></script>{% endblock %}
+{% block scripts %}{% if map_editor %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/map-editor.js' %}?v=20261203-1"></script>{% endif %}<script src="{% static 'crm/forms.js' %}"></script>{% endblock %}

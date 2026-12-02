@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .import_parser import normalized, phone_key
 from .models import City, Cleaner, CleanerStore, RegistryImport, RegistrySource, Store
+from .known_coordinates import apply_known_coordinates
 
 
 def build_preview(batch, data=None):
@@ -119,9 +120,11 @@ def apply_import(batch_id, user, data):
             store = Store(city=cities[group["location"]], name=group["name"], address=group["address"],
                           source_number=group["number"], cleaning_mode=group["cleaning_mode"],
                           source_fot=group["source_fot"], note=group["note"], review_notes="\n".join(group["review"]))
+            apply_known_coordinates(store)
             store.full_clean()
             store.save()
             result["stores"] += 1
+        apply_known_coordinates(store)
         RegistrySource.objects.get_or_create(key=group["key"], defaults={"store": store, "snapshot": group["raw"]})
         for person in group["people"]:
             action = selected[person["field"]]

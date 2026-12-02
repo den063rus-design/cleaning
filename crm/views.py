@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
 from django.db.models import Prefetch, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -58,11 +58,11 @@ def schedule(request):
     year, month, month_text = month_value(request)
     stores = Store.objects.select_related("city").filter(status=Store.Status.ACTIVE)
     entries = ScheduleEntry.objects.select_related("store__city", "cleaner").filter(date__year=year, date__month=month)
-    cleaners = Cleaner.objects.filter(is_cleaner=True)
+    cleaners = Cleaner.objects.filter(is_cleaner=True, status=Cleaner.Status.ACTIVE)
     if city:
         stores = stores.filter(city=city)
         entries = entries.filter(store__city=city)
-        cleaners = cleaners.filter(store_links__store__city=city, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
+        cleaners = cleaners.filter(store_links__store__city=city, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
     store_id = request.GET.get("store", "")
     cleaner_id = request.GET.get("cleaner", "")
     if store_id.isdigit():
@@ -147,6 +147,23 @@ def cleaner_form(request, pk=None):
 
 
 @login_required
+def schedule_cleaners(request, store_id):
+    city = current_city(request)
+    stores = Store.objects.filter(status=Store.Status.ACTIVE, city__is_active=True)
+    if city:
+        stores = stores.filter(city=city)
+    store = get_object_or_404(stores, pk=store_id)
+    cleaners = Cleaner.objects.filter(
+        is_cleaner=True,
+        status=Cleaner.Status.ACTIVE,
+        store_links__store=store,
+        store_links__is_active=True,
+        store_links__role=CleanerStore.Role.TS,
+    ).order_by("display_name").distinct()
+    return JsonResponse({"cleaners": [{"id": cleaner.pk, "name": cleaner.display_name} for cleaner in cleaners]})
+
+
+@login_required
 def assignment_form(request, pk=None):
     instance = get_object_or_404(ScheduleEntry, pk=pk) if pk else None
     city = current_city(request)
@@ -168,7 +185,7 @@ def assignment_form(request, pk=None):
                     form.add_error(None, error)
             else:
                 raise
-    return render(request, "crm/form.html", {"form": form, "title": "Изменить назначение" if instance else "Новое назначение"})
+    return render(request, "crm/form.html", {"form": form, "title": "Изменить назначение" if instance else "Новое назначение", "schedule_assignment_form": True})
 
 
 @login_required
@@ -180,32 +197,6 @@ def assignment_delete(request, pk):
     entry.delete()
     messages.success(request, "Назначение снято с расписания.")
     return redirect(f"/schedule/?month={month_text}&city={city_id}")
-
-
-@login_required
-def map_view(request):
-    city = current_city(request)
-    stores = Store.objects.select_related("city").filter(status=Store.Status.ACTIVE)
-    if city:
-        stores = stores.filter(city=city)
-    map_links = CleanerStore.objects.filter(is_active=True, role__in=[CleanerStore.Role.TS, CleanerStore.Role.JANITOR], cleaner__status=Cleaner.Status.ACTIVE).select_related("cleaner")
-    mapped = stores.prefetch_related(Prefetch("cleaner_links", queryset=map_links, to_attr="map_links"))
-    points = []
-    for store in mapped:
-        cleaners = sorted({str(link.cleaner) for link in store.map_links})
-        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id,
-                       "lat": float(store.latitude) if store.latitude is not None else None,
-                       "lon": float(store.longitude) if store.longitude is not None else None, "cleaners": cleaners})
-    setting = AppSetting.objects.filter(pk=1).first()
-    from django.conf import settings
-    api_key = (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY
-    unmapped_stores = stores.filter(Q(latitude__isnull=True) | Q(longitude__isnull=True)).select_related("city")
-    selected_store = request.GET.get("store", "")
-    center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
-    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores,
-                  "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city,
-                  "focus_store": selected_store if selected_store.isdigit() else "", "map_center": center,
-                  "can_save_coords": request.user.is_staff or request.user.is_superuser})
 
 
 @login_required

@@ -19,7 +19,6 @@
     <nav class="nav flex-column">
       {% if user.is_staff or user.is_superuser %}<a class="nav-link {% if 'registry' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'registry' %}" title="Реестр"><span class="nav-icon">☷</span><span class="nav-text">Реестр</span></a>{% endif %}
       <a class="nav-link {% if request.resolver_match.url_name == 'schedule' %}active{% endif %}" href="{% url 'schedule' %}" title="Расписание"><span class="nav-icon">▦</span><span class="nav-text">Расписание</span></a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'map' %}active{% endif %}" href="{% url 'map' %}" title="Карта"><span class="nav-icon">⌖</span><span class="nav-text">Карта</span></a>
       <a class="nav-link {% if 'cleaner' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'cleaner_list' %}" title="Уборщики"><span class="nav-icon">♙</span><span class="nav-text">Уборщики</span></a>
       <a class="nav-link {% if 'store' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'store_list' %}" title="Магазины"><span class="nav-icon">▤</span><span class="nav-text">Магазины</span></a>
       <a class="nav-link {% if request.resolver_match.url_name == 'report_export' %}active{% endif %}" href="{% url 'schedule' %}#reports" title="Отчёты"><span class="nav-icon">↧</span><span class="nav-text">Отчёты</span></a>
@@ -47,7 +46,7 @@
 </div>
 {% else %}{% block unauthenticated %}{% endblock %}{% endif %}
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-{% if user.is_authenticated %}<script src="{% static 'crm/layout.js' %}?v=20261202-1"></script>{% endif %}
+{% if user.is_authenticated %}<script src="{% static 'crm/layout.js' %}?v=20261202-1"></script><script src="{% static 'crm/dynamic-filters.js' %}?v=20261203-1"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

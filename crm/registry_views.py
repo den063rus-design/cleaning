@@ -1,6 +1,4 @@
 from functools import wraps
-from decimal import Decimal, InvalidOperation
-
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -15,7 +13,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .import_parser import normalized, parse_workbook
+from .import_parser import parse_workbook
+from .known_coordinates import apply_known_coordinates
 from .models import AppSetting, Cleaner, CleanerStore, City, RegistryImport, Store
 from .registry_forms import RegistryLinkForm, RegistryUploadForm
 from .registry_import import apply_import, build_preview
@@ -62,16 +61,21 @@ def registry(request):
         city = City.objects.filter(is_active=True).order_by("name").first()
         if city:
             request.session["city_id"] = str(city.pk)
-    stores = Store.objects.filter(city=city, status=Store.Status.ACTIVE).order_by(Lower("name"), Lower("address"), "pk")
+    stores = Store.objects.select_related("city").filter(city=city, status=Store.Status.ACTIVE).order_by(Lower("name"), Lower("address"), "pk")
     query = request.GET.get("q", "").strip()
     if query:
         stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query) | Q(source_number__icontains=query))
     selected = request.GET.get("store", "")
-    store = get_object_or_404(Store, pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
+    store = get_object_or_404(Store.objects.select_related("city"), pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
+    if store:
+        apply_known_coordinates(store)
+    store_rows = list(stores)
+    for item in store_rows:
+        apply_known_coordinates(item)
     rows, missing_roles = [], []
     if store:
         role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
-        links = sorted(store.cleaner_links.filter(is_active=True).select_related("cleaner"), key=lambda link: (role_order[link.role], link.pk))
+        links = sorted(store.cleaner_links.filter(is_active=True).select_related("cleaner"), key=lambda link: (role_order.get(link.role, len(role_order)), link.pk))
         present = set()
         for link in links:
             present.add(link.role)
@@ -81,35 +85,13 @@ def registry(request):
     points = [{"id": item.pk, "name": item.name or item.source_number or "Магазин", "address": item.address,
                "city": item.city.name, "city_id": item.city_id,
                "lat": float(item.latitude) if item.latitude is not None else None,
-               "lon": float(item.longitude) if item.longitude is not None else None} for item in stores]
+               "lon": float(item.longitude) if item.longitude is not None else None} for item in store_rows]
     setting = AppSetting.objects.filter(pk=1).first()
     api_key = (setting.yandex_maps_api_key if setting else "") or django_settings.YANDEX_MAPS_API_KEY
     center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
-    return render(request, "crm/registry.html", {"city": city, "query": query, "stores": stores, "store": store,
+    return render(request, "crm/registry.html", {"city": city, "query": query, "stores": store_rows, "store": store,
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
                   "missing_roles": missing_roles, "points": points, "api_key": api_key, "map_center": center})
-
-
-@registry_access
-@require_POST
-def save_geocoded_coordinates(request, pk):
-    try:
-        latitude = Decimal(request.POST.get("latitude", ""))
-        longitude = Decimal(request.POST.get("longitude", ""))
-    except InvalidOperation:
-        return JsonResponse({"error": "Карта вернула некорректные координаты."}, status=400)
-    if not latitude.is_finite() or not longitude.is_finite() or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-        return JsonResponse({"error": "Координаты находятся вне допустимого диапазона."}, status=400)
-    with transaction.atomic():
-        store = get_object_or_404(Store.objects.select_for_update(), pk=pk, status=Store.Status.ACTIVE)
-        if normalized(request.POST.get("address", "")) != normalized(store.address):
-            return JsonResponse({"error": "Адрес магазина уже изменился."}, status=409)
-        if store.has_coordinates:
-            return JsonResponse({"saved": False, "message": "Координаты уже заданы вручную."}, status=409)
-        store.latitude = latitude.quantize(Decimal("0.000001"))
-        store.longitude = longitude.quantize(Decimal("0.000001"))
-        store.save(update_fields=["latitude", "longitude"])
-    return JsonResponse({"saved": True})
 
 
 @registry_access

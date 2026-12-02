@@ -4,17 +4,17 @@
 {% block content %}
 <div class="registry-layout">
   <aside class="card registry-list">
-    <form class="registry-list-search" method="get">
+    <form class="registry-list-search" method="get" data-auto-filter>
       <input type="hidden" name="city" value="{{ city.pk }}">
       <label class="form-label" for="registry-query">Магазины · {{ stores|length }}</label>
-      <input id="registry-query" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Название или адрес" aria-label="Поиск магазина">
+      <input id="registry-query" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Название или адрес" aria-label="Поиск магазина" data-filter-search>
     </form>
     <div class="registry-store-options" role="list" aria-label="Список магазинов">
       {% for item in stores %}
       <a role="listitem" class="registry-store-option {% if item.pk == store.pk %}selected{% endif %}" href="{% url 'registry' %}?city={{ city.pk }}&amp;store={{ item.pk }}&amp;q={{ query|urlencode }}">
         <strong>{{ item.name|default:item.source_number|default:'Без названия' }}</strong>
         <span>— {{ item.address|default:'Адрес не указан' }}</span>
-        <small data-store-status="{{ item.pk }}">{% if not item.has_coordinates %}Ищем по адресу…{% endif %}</small>
+        <small data-store-status="{{ item.pk }}">{% if not item.has_coordinates %}Гео-точка не задана{% endif %}</small>
       </a>
       {% empty %}<p class="empty-state">Магазины не найдены.</p>{% endfor %}
     </div>
@@ -29,8 +29,8 @@
       <p class="registry-hint">Двойной щелчок или ✎ — редактировать. Enter — сохранить, Esc — отменить. Shift+Enter — новая строка.</p>
       <div class="registry-fields">{% for cell in store_cells %}<div class="registry-field"><div class="registry-field-label">{{ cell.label }}</div>{% include 'crm/registry_cell.html' %}</div>{% endfor %}</div>
       <div class="registry-map-link">
-        {% if store.has_coordinates %}<span>Магазин отмечен на карте.</span><a href="{% url 'map' %}?city={{ store.city_id }}&amp;store={{ store.pk }}">Открыть карту</a>
-        {% else %}<span>Адрес не найден автоматически.</span>{% endif %}
+        {% if store.has_coordinates %}<span>Магазин отмечен на карте.</span>
+        {% else %}<span>Гео-точка не задана. Укажите её в настройках магазина.</span>{% endif %}
         <a href="{% url 'store_edit' store.pk %}">Настройки магазина</a>
       </div>
       <p class="registry-hint">Режим уборки — общая норма магазина. Он не создаёт назначения в календаре. Значение ФОТ хранится как исходное поле Excel и не используется в расчётах.</p>
@@ -55,4 +55,4 @@
 </div>
 <form id="registry-csrf" hidden>{% csrf_token %}</form>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261202-2"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-1"></script><script src="{% static 'crm/registry-map.js' %}?v=20261202-2"></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261202-2"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-1"></script>{% endif %}{% endblock %}
