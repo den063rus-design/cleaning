@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const root = document.querySelector("#registry-map-root");
   if (!root) return;
   const error = document.querySelector("#registry-map-error");
+  const summary = document.querySelector("#registry-map-summary");
   const points = JSON.parse(document.querySelector("#registry-map-points")?.textContent || "[]");
   const csrf = document.querySelector("#registry-csrf input[name=csrfmiddlewaretoken]")?.value;
   const centers = (root.dataset.center || "55.3547,86.0873").split(",").map(Number);
@@ -11,8 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   try {
     const ymaps = await window.loadCrmMaps(root.dataset.apiKey);
     const map = new ymaps.Map(root, { center: centers, zoom: 10, controls: ["zoomControl", "fullscreenControl"] });
-    const clusterer = new ymaps.Clusterer({ preset: "islands#greenClusterIcons", gridSize: 64 });
-    map.geoObjects.add(clusterer);
+    const mappedIds = new Set();
     const openStore = (point) => {
       const params = new URLSearchParams({ city: String(point.city_id), store: String(point.id) });
       window.location.href = `/registry/?${params}`;
@@ -24,15 +24,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         balloonContentBody: point.address,
       }, { preset: "islands#greenDotIcon" });
       marker.events.add("click", () => openStore(point));
-      clusterer.add(marker);
+      map.geoObjects.add(marker);
+      mappedIds.add(String(point.id));
       return marker;
     };
-    const known = points.filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lon));
-    known.forEach((point) => addMarker(point, [point.lat, point.lon]));
+    const setSummary = (message) => {
+      if (summary) summary.textContent = message;
+    };
+    const hasCoordinates = (point) => point.lat !== null && point.lat !== "" && point.lon !== null && point.lon !== ""
+      && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon));
+    const known = points.filter(hasCoordinates);
+    known.forEach((point) => addMarker(point, [Number(point.lat), Number(point.lon)]));
     error.hidden = true;
+    setSummary(`Магазинов на карте: ${mappedIds.size} из ${points.length}`);
 
     const savePoint = async (point, coords) => {
-      if (root.dataset.saveCoordinates !== "true" || !csrf) return true;
+      if (root.dataset.saveCoordinates !== "true" || !csrf) return { saved: true };
       const body = new URLSearchParams({
         csrfmiddlewaretoken: csrf,
         latitude: Number(coords[0]).toFixed(6),
@@ -42,43 +49,68 @@ document.addEventListener("DOMContentLoaded", async () => {
       const response = await fetch(`/registry/stores/${point.id}/coordinates/`, {
         method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": csrf }, body,
       });
-      return response.ok;
+      let result = {};
+      try { result = await response.json(); } catch { /* Ответ сервера может быть пустым. */ }
+      return { saved: response.ok, message: result.error || result.message || `Ошибка сохранения (${response.status}).` };
     };
     const locate = async (point) => {
       const status = document.querySelector(`[data-store-status="${point.id}"]`);
       if (!point.address?.trim()) {
-        if (status) status.textContent = "Адрес не указан. Точку можно выбрать в настройках магазина.";
-        return;
+        if (status) status.textContent = "Адрес не указан. Добавьте адрес в настройках магазина.";
+        return false;
       }
       const region = point.city === "Томск" ? "Томская область" : "Кемеровская область";
-      try {
-        const result = await ymaps.geocode(`${point.address}, ${region}, Россия`, { results: 1 });
-        const found = result.geoObjects.get(0);
-        if (!found) {
-          if (status) status.textContent = "Адрес не найден. Точку можно выбрать в настройках магазина.";
-          return;
+      const queries = [
+        `${point.address}, ${region}, Россия`,
+        `${point.city}, ${point.address}, Россия`,
+        point.address,
+      ].filter((query, index, all) => all.indexOf(query) === index);
+      let lastError = null;
+      for (const query of queries) {
+        try {
+          const result = await ymaps.geocode(query, { results: 5 });
+          const found = result.geoObjects.get(0);
+          if (!found) continue;
+          const coords = found.geometry?.getCoordinates();
+          if (!coords || !Number.isFinite(Number(coords[0])) || !Number.isFinite(Number(coords[1]))) continue;
+          addMarker(point, [Number(coords[0]), Number(coords[1])]);
+          try {
+            const saved = await savePoint(point, coords);
+            if (status) status.textContent = saved.saved
+              ? "Точка найдена и сохранена."
+              : `Точка показана; не удалось сохранить координаты: ${saved.message}`;
+          } catch (cause) {
+            console.error("Не удалось сохранить координаты магазина", { id: point.id, error: cause });
+            if (status) status.textContent = `Точка показана, но не сохранена на сервере: ${cause?.message || "ошибка соединения"}`;
+          }
+          return true;
+        } catch (cause) {
+          lastError = cause;
         }
-        const coords = found.geometry.getCoordinates();
-        addMarker(point, coords);
-        point.lat = coords[0];
-        point.lon = coords[1];
-        const saved = await savePoint(point, coords);
-        if (status) status.textContent = saved ? "Точка найдена по адресу." : "Точка найдена, но координаты не сохранены.";
-      } catch {
-        if (status) status.textContent = "Не удалось найти адрес. Точку можно выбрать в настройках магазина.";
       }
-    };
-    const missing = points.filter((point) => !Number.isFinite(point.lat) || !Number.isFinite(point.lon));
-    let next = 0;
-    const worker = async () => {
-      while (next < missing.length) {
-        const point = missing[next++];
-        await locate(point);
-        await new Promise((resolve) => setTimeout(resolve, 180));
+      if (lastError) {
+        console.error("Ошибка поиска адреса магазина на карте", { id: point.id, error: lastError });
+        const reason = lastError?.message || "Сервис геокодирования не ответил.";
+        if (status) status.textContent = `Ошибка поиска адреса: ${reason} Проверьте доступность Геокодера Яндекса.`;
+      } else if (status) {
+        status.textContent = "Адрес не найден. Уточните адрес в настройках магазина.";
       }
+      return false;
     };
-    await Promise.all(Array.from({ length: Math.min(3, missing.length) }, worker));
-    const bounds = clusterer.getBounds();
+
+    const missing = points.filter((point) => !hasCoordinates(point));
+    let completed = 0;
+    for (const point of missing) {
+      const found = await locate(point);
+      completed += 1;
+      setSummary(`Магазинов на карте: ${mappedIds.size} из ${points.length}. Поиск адресов: ${completed} из ${missing.length}`);
+      if (!found) await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    const notFound = points.length - mappedIds.size;
+    setSummary(notFound
+      ? `Магазинов на карте: ${mappedIds.size} из ${points.length}. Не удалось определить адрес: ${notFound}.`
+      : `На карте отмечены все магазины: ${mappedIds.size}.`);
+    const bounds = map.geoObjects.getBounds();
     if (bounds) {
       await map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48 });
       if (map.getZoom() > 15) map.setZoom(15);
