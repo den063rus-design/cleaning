@@ -30,11 +30,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       mappedIds.add(String(point.id));
     });
 
-    points.filter((point) => !hasCoordinates(point)).forEach((point) => {
-      const status = document.querySelector(`[data-store-status="${point.id}"]`);
-      if (status) status.textContent = "Гео-точка не задана. Укажите её в настройках магазина.";
-    });
-
     error.hidden = true;
     if (summary) {
       const missing = points.length - mappedIds.size;

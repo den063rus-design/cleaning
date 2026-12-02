@@ -4,7 +4,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
 from django.db.models.functions import Lower
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -62,9 +61,6 @@ def registry(request):
         if city:
             request.session["city_id"] = str(city.pk)
     stores = Store.objects.select_related("city").filter(city=city, status=Store.Status.ACTIVE).order_by(Lower("name"), Lower("address"), "pk")
-    query = request.GET.get("q", "").strip()
-    if query:
-        stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query))
     selected = request.GET.get("store", "")
     store = get_object_or_404(Store.objects.select_related("city"), pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
     if store:
@@ -89,7 +85,8 @@ def registry(request):
     setting = AppSetting.objects.filter(pk=1).first()
     api_key = (setting.yandex_maps_api_key if setting else "") or django_settings.YANDEX_MAPS_API_KEY
     center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
-    return render(request, "crm/registry.html", {"city": city, "query": query, "stores": store_rows, "store": store,
+    return render(request, "crm/registry.html", {"city": city, "registry_stores": store_rows,
+                  "selected_store_id": str(store.pk) if store else "", "store": store,
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
                   "missing_roles": missing_roles, "points": points, "api_key": api_key, "map_center": center})
 
