@@ -1,4 +1,56 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const storePicker = document.querySelector("[data-registry-store-picker]");
+  if (storePicker) {
+    const form = storePicker.closest("form");
+    const value = storePicker.querySelector("input[name=store]");
+    const trigger = storePicker.querySelector(".registry-store-trigger");
+    const list = storePicker.querySelector(".registry-store-options-panel");
+    const options = [...storePicker.querySelectorAll("[role=option]")];
+
+    const closeStoreList = (restoreFocus = false) => {
+      list.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus) trigger.focus();
+    };
+
+    const openStoreList = (focusSelected = false) => {
+      list.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      const selected = options.find((option) => option.dataset.storeValue === value.value) || options[0];
+      (focusSelected ? selected : options[0])?.focus();
+    };
+
+    trigger.addEventListener("click", () => {
+      if (list.hidden) openStoreList(true);
+      else closeStoreList();
+    });
+
+    options.forEach((option, index) => {
+      option.addEventListener("click", () => {
+        value.value = option.dataset.storeValue;
+        form.submit();
+      });
+      option.addEventListener("keydown", (event) => {
+        let nextIndex = null;
+        if (event.key === "ArrowDown") nextIndex = (index + 1) % options.length;
+        if (event.key === "ArrowUp") nextIndex = (index - 1 + options.length) % options.length;
+        if (event.key === "Home") nextIndex = 0;
+        if (event.key === "End") nextIndex = options.length - 1;
+        if (nextIndex !== null) {
+          event.preventDefault();
+          options[nextIndex].focus();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          closeStoreList(true);
+        }
+      });
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!storePicker.contains(event.target)) closeStoreList();
+    });
+  }
+
   const csrf = document.querySelector("#registry-csrf input[name=csrfmiddlewaretoken]")?.value;
   document.querySelectorAll(".registry-cell").forEach((cell) => {
     const view = cell.querySelector(".registry-cell-view");
