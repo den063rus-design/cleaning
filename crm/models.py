@@ -1,5 +1,7 @@
 from decimal import Decimal
+import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -24,7 +26,11 @@ class Store(models.Model):
 
     city = models.ForeignKey(City, on_delete=models.PROTECT, related_name="stores", verbose_name="Город")
     name = models.CharField("Название или номер", max_length=160, blank=True)
-    address = models.CharField("Адрес", max_length=255)
+    address = models.CharField("Адрес", max_length=255, blank=True)
+    source_number = models.CharField("Номер в источнике", max_length=40, blank=True)
+    cleaning_mode = models.TextField("Режим уборки", blank=True)
+    source_fot = models.TextField("Исходное значение ФОТ из Excel", blank=True)
+    review_notes = models.TextField("Требует проверки", blank=True)
     latitude = models.DecimalField("Широта", max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField("Долгота", max_digits=9, decimal_places=6, null=True, blank=True)
     opening_hours = models.CharField("График работы магазина", max_length=160, blank=True)
@@ -49,13 +55,15 @@ class Cleaner(models.Model):
         ACTIVE = "active", "Активный"
         ARCHIVED = "archived", "Архивный"
 
-    last_name = models.CharField("Фамилия", max_length=100)
+    display_name = models.CharField("ФИО или введённое имя", max_length=255, blank=True)
+    last_name = models.CharField("Фамилия", max_length=100, blank=True)
     first_name = models.CharField("Имя", max_length=100, blank=True)
     middle_name = models.CharField("Отчество", max_length=100, blank=True)
     phone = models.CharField("Телефон", max_length=40, blank=True)
     photo = models.ImageField("Фотография", upload_to="cleaners/", blank=True)
     note = models.TextField("Примечание", blank=True)
     status = models.CharField("Статус", max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    is_cleaner = models.BooleanField("Доступен в календаре уборщиков", default=True)
     stores = models.ManyToManyField(Store, through="CleanerStore", related_name="cleaners", blank=True, verbose_name="Магазины")
 
     class Meta:
@@ -64,18 +72,40 @@ class Cleaner(models.Model):
         verbose_name_plural = "уборщики"
 
     def __str__(self):
-        return " ".join(x for x in [self.last_name, self.first_name, self.middle_name] if x)
+        return self.display_name or " ".join(x for x in [self.last_name, self.first_name, self.middle_name] if x)
+
+    def clean(self):
+        if not self.display_name.strip() and not self.last_name.strip():
+            raise ValidationError("Укажите ФИО, имя или фамилию сотрудника.")
 
 
 class CleanerStore(models.Model):
-    cleaner = models.ForeignKey(Cleaner, on_delete=models.PROTECT, related_name="store_links", verbose_name="Уборщик")
+    class Role(models.TextChoices):
+        DMM = "dmm", "ДММ"
+        TMM = "tmm", "ТММ"
+        TS = "ts", "ТС — технический сотрудник/уборщик"
+        JANITOR = "janitor", "Дворник"
+
+    class Employment(models.TextChoices):
+        UNKNOWN = "unknown", "Не указано"
+        OFFICIAL = "official", "Официально"
+        GPH = "gph", "ГПХ"
+        UNOFFICIAL = "unofficial", "Неофициально"
+
+    cleaner = models.ForeignKey(Cleaner, on_delete=models.PROTECT, related_name="store_links", verbose_name="Сотрудник", null=True, blank=True)
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="cleaner_links", verbose_name="Магазин")
+    role = models.CharField("Роль", max_length=12, choices=Role.choices, default=Role.TS)
+    employment = models.CharField("Трудоустройство", max_length=12, choices=Employment.choices, default=Employment.UNKNOWN)
+    individual_schedule = models.TextField("Индивидуальный режим", blank=True)
+    note = models.TextField("Примечание к работе в магазине", blank=True)
+    review_notes = models.TextField("Требует проверки", blank=True)
+    is_active = models.BooleanField("Действующая привязка", default=True)
     start_date = models.DateField("Дата начала", null=True, blank=True)
     end_date = models.DateField("Дата окончания", null=True, blank=True)
 
     class Meta:
         ordering = ["store__city__name", "store__name"]
-        constraints = [models.UniqueConstraint(fields=["cleaner", "store"], name="unique_cleaner_store_link")]
+        constraints = [models.UniqueConstraint(fields=["cleaner", "store", "role"], name="unique_person_store_role")]
         verbose_name = "привязка уборщика к магазину"
         verbose_name_plural = "привязки уборщиков к магазинам"
 
@@ -84,7 +114,31 @@ class CleanerStore(models.Model):
             raise ValidationError({"end_date": "Дата окончания не может быть раньше даты начала."})
 
     def __str__(self):
-        return f"{self.cleaner} — {self.store}"
+        return f"{self.cleaner or 'Не назначен'} — {self.store} ({self.get_role_display()})"
+
+
+class RegistryImport(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, verbose_name="Администратор")
+    created_at = models.DateTimeField("Загружен", auto_now_add=True)
+    applied_at = models.DateTimeField("Подтверждён", null=True, blank=True)
+    data = models.JSONField("Предварительный разбор", default=dict)
+    result = models.JSONField("Результат", default=dict)
+
+    class Meta:
+        verbose_name = "предварительный импорт"
+        verbose_name_plural = "предварительные импорты"
+
+
+class RegistrySource(models.Model):
+    key = models.CharField("Ключ строки источника", max_length=64, unique=True)
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, verbose_name="Магазин")
+    link = models.ForeignKey(CleanerStore, on_delete=models.PROTECT, null=True, blank=True, verbose_name="Привязка")
+    snapshot = models.JSONField("Исходные значения", default=dict)
+
+    class Meta:
+        verbose_name = "связь со строкой Excel"
+        verbose_name_plural = "связи со строками Excel"
 
 
 class ScheduleEntry(models.Model):

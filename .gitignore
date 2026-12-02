@@ -8,3 +8,5 @@ staticfiles/
 venv/
 .idea/
 .vscode/
+*.xlsx
+*.xls

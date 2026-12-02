@@ -36,7 +36,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       clusterer.add(markers);
       map.geoObjects.add(clusterer);
-      if (points.length > 1) {
+      const focused = points.find((p) => String(p.id) === root.dataset.storeId);
+      if (focused) {
+        map.setCenter([focused.lat, focused.lon], 16);
+        showStore(focused);
+      } else if (points.length > 1) {
         map.setBounds(clusterer.getBounds(), { checkZoomRange: true, zoomMargin: 48 }).then(
           () => { if (map.getZoom() > 16) map.setZoom(16); },
           (e) => console.error("Не удалось подобрать масштаб карты:", e)

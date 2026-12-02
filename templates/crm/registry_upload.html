@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Импорт реестра · Чистый график{% endblock %}{% block page_heading %}Импорт реестра{% endblock %}
+{% block content %}
+<div class="page-intro"><div><div class="eyebrow">ПЕРВОНАЧАЛЬНОЕ ЗАПОЛНЕНИЕ</div><h1>Импорт из Excel</h1><p>Сначала — предварительный просмотр. Магазины и сотрудники появятся только после вашего подтверждения.</p></div><a class="btn btn-light" href="{% url 'registry' %}">Вернуться в реестр</a></div>
+<div class="card form-card"><p>Выберите один или оба файла. Локация определяется выбранным полем загрузки: адрес может относиться к другому населённому пункту этой области.</p><form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.non_field_errors }}<div class="form-grid">{% for field in form %}<div class="form-field"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div><p class="muted mt-3">До 5 МБ на файл. Совпадения по имени и телефону будут показаны для проверки. Повторный импорт сохраняет ручные изменения.</p><button class="btn btn-primary" type="submit">Показать предварительный просмотр</button></form></div>
+{% endblock %}{% block scripts %}<script src="{% static 'crm/forms.js' %}"></script>{% endblock %}

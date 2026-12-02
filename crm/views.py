@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .forms import AppSettingForm, CleanerForm, ScheduleForm, StoreForm
-from .models import AppSetting, Cleaner, City, ScheduleEntry, Store
+from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Store
 
 RU_DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
@@ -51,11 +51,11 @@ def schedule(request):
     year, month, month_text = month_value(request)
     stores = Store.objects.select_related("city").filter(status=Store.Status.ACTIVE)
     entries = ScheduleEntry.objects.select_related("store__city", "cleaner").filter(date__year=year, date__month=month)
-    cleaners = Cleaner.objects.all()
+    cleaners = Cleaner.objects.filter(is_cleaner=True)
     if city:
         stores = stores.filter(city=city)
         entries = entries.filter(store__city=city)
-        cleaners = cleaners.filter(stores__city=city).distinct()
+        cleaners = cleaners.filter(store_links__store__city=city, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
     store_id = request.GET.get("store", "")
     cleaner_id = request.GET.get("cleaner", "")
     if store_id.isdigit():
@@ -103,18 +103,19 @@ def store_form(request, pk=None):
 @login_required
 def cleaner_list(request):
     city = current_city(request)
-    cleaners = Cleaner.objects.prefetch_related("stores__city")
+    active_links = CleanerStore.objects.filter(is_active=True, role=CleanerStore.Role.TS).select_related("store__city")
+    cleaners = Cleaner.objects.filter(is_cleaner=True).prefetch_related(Prefetch("store_links", queryset=active_links, to_attr="active_links"))
     if city:
-        cleaners = cleaners.filter(stores__city=city).distinct()
+        cleaners = cleaners.filter(store_links__store__city=city, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
     status = request.GET.get("status", "active")
     if status in dict(Cleaner.Status.choices):
         cleaners = cleaners.filter(status=status)
     store_id = request.GET.get("store", "")
     if store_id.isdigit():
-        cleaners = cleaners.filter(stores__id=store_id)
+        cleaners = cleaners.filter(store_links__store__id=store_id, store_links__is_active=True, store_links__role=CleanerStore.Role.TS)
     query = request.GET.get("q", "").strip()
     if query:
-        cleaners = cleaners.filter(Q(last_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(phone__icontains=query))
+        cleaners = cleaners.filter(Q(display_name__icontains=query) | Q(last_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(phone__icontains=query))
     stores = Store.objects.filter(city=city) if city else Store.objects.all()
     return render(request, "crm/cleaner_list.html", {"cleaners": cleaners.distinct(), "stores": stores, "query": query, "status_filter": status, "selected_store": store_id})
 
@@ -172,16 +173,18 @@ def map_view(request):
     stores = Store.objects.filter(status=Store.Status.ACTIVE)
     if city:
         stores = stores.filter(city=city)
-    mapped = stores.filter(latitude__isnull=False, longitude__isnull=False).prefetch_related("cleaners")
+    map_links = CleanerStore.objects.filter(is_active=True, role__in=[CleanerStore.Role.TS, CleanerStore.Role.JANITOR], cleaner__status=Cleaner.Status.ACTIVE).select_related("cleaner")
+    mapped = stores.filter(latitude__isnull=False, longitude__isnull=False).prefetch_related(Prefetch("cleaner_links", queryset=map_links, to_attr="map_links"))
     points = []
     for store in mapped:
-        cleaners = list(store.cleaners.filter(status=Cleaner.Status.ACTIVE).order_by("last_name").values_list("last_name", "first_name"))
-        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id, "lat": float(store.latitude), "lon": float(store.longitude), "cleaners": [" ".join(x for x in cleaner if x) for cleaner in cleaners]})
+        cleaners = sorted({str(link.cleaner) for link in store.map_links})
+        points.append({"id": store.pk, "name": store.name or "Магазин", "address": store.address, "city": store.city.name, "city_id": store.city_id, "lat": float(store.latitude), "lon": float(store.longitude), "cleaners": cleaners})
     setting = AppSetting.objects.filter(pk=1).first()
     from django.conf import settings
     api_key = (setting.yandex_maps_api_key if setting else "") or settings.YANDEX_MAPS_API_KEY
     unmapped_stores = stores.filter(Q(latitude__isnull=True) | Q(longitude__isnull=True)).select_related("city")
-    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores, "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city})
+    selected_store = request.GET.get("store", "")
+    return render(request, "crm/map.html", {"points": points, "stores_without_coords": unmapped_stores, "without_coords": unmapped_stores.count(), "api_key": api_key, "city": city, "focus_store": selected_store if selected_store.isdigit() else ""})
 
 
 @login_required
@@ -224,17 +227,21 @@ def export_report(request):
         detail.append([entry.date, RU_DAYS[entry.date.weekday()], entry.store.city.name, entry.store.name, entry.store.address, cleaner_name, entry.get_status_display(), entry.start_time, entry.end_time, float(hours), entry.comment])
         detail.cell(row, 1).number_format = "dd.mm.yyyy"
         detail.cell(row, 8).number_format = detail.cell(row, 9).number_format = "hh:mm"
-        totals.setdefault(cleaner_name, {"count": 0, "hours": Decimal("0"), "stores": {}})
+        totals.setdefault(entry.cleaner_id, {"name": cleaner_name, "count": 0, "hours": Decimal("0"), "stores": {}})
         if entry.status == ScheduleEntry.Status.WORK:
-            totals[cleaner_name]["count"] += 1
-            totals[cleaner_name]["hours"] += hours
-            totals[cleaner_name]["stores"][str(entry.store)] = totals[cleaner_name]["stores"].get(str(entry.store), Decimal("0")) + hours
+            totals[entry.cleaner_id]["count"] += 1
+            totals[entry.cleaner_id]["hours"] += hours
+            totals[entry.cleaner_id]["stores"][str(entry.store)] = totals[entry.cleaner_id]["stores"].get(str(entry.store), Decimal("0")) + hours
             store_totals[(cleaner_name, str(entry.store))] = store_totals.get((cleaner_name, str(entry.store)), Decimal("0")) + hours
     summary = wb.create_sheet("Сводка")
     summary.append(["Уборщик", "Рабочих назначений", "Всего часов", "Магазины (часы)"])
-    for cleaner_name, data in sorted(totals.items()):
-        summary.append([cleaner_name, data["count"], float(data["hours"]), "; ".join(f"{store}: {hours:g}" for store, hours in sorted(data["stores"].items()))])
+    for _, data in sorted(totals.items(), key=lambda item: (item[1]["name"], item[0])):
+        summary.append([data["name"], data["count"], float(data["hours"]), "; ".join(f"{store}: {hours:g}" for store, hours in sorted(data["stores"].items()))])
     for sheet in (detail, summary):
+        for cells in sheet:
+            for cell in cells:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         for cell in sheet[1]:

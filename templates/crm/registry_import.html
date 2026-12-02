@@ -1,0 +1,31 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Проверка импорта · Чистый график{% endblock %}{% block page_heading %}Проверка импорта{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261202-1">{% endblock %}
+{% block content %}
+<div class="page-intro"><div><div class="eyebrow">ИМПОРТ РЕЕСТРА</div><h1>{% if batch.applied_at %}Импорт завершён{% else %}Предварительный просмотр{% endif %}</h1></div><a class="btn btn-light" href="{% url 'registry' %}">Открыть реестр</a></div>
+{% if batch.applied_at %}<div class="card registry-card"><p>Создано магазинов: <strong>{{ batch.result.stores }}</strong>. Новых людей: <strong>{{ batch.result.people }}</strong>. Привязок и незаполненных позиций: <strong>{{ batch.result.links }}</strong>. Пропущено записей: {{ batch.result.skipped }}.</p><p>Существующие координаты, ручные изменения и календарные назначения сохранены.</p><a href="{% url 'registry_import' %}">Загрузить другие файлы</a></div>
+{% else %}
+<div class="card registry-card"><p>Будет создано магазинов: <strong id="import-store-count">{{ counts.stores }}</strong>; новых людей: <strong id="import-person-count">{{ counts.people }}</strong>; незаполненных позиций: <strong id="import-vacancy-count">{{ counts.vacancies }}</strong>.</p><p>Требует проверки: {{ counts.review }} записей. Уже импортировано ранее: {{ counts.known }}. Совпадения не объединяются автоматически. Для каждого выберите существующего человека, создание отдельного человека или пропуск.</p><p class="registry-hint">При связывании с существующим магазином или человеком его текущие поля сохраняются. Ранее импортированные строки повторно не изменяются. Исправить их можно в реестре.</p></div>
+{% for file in batch.data.files %}{% if file.warnings %}<details class="card registry-card" open><summary>{{ file.location }}: пропущенные и неоднозначные строки</summary><ul>{% for warning in file.warnings %}<li>{{ warning.sheet }}, строка {{ warning.row }}: {{ warning.reason }}</li>{% endfor %}</ul></details>{% endif %}{% endfor %}
+<form method="post" id="import-confirm">{% csrf_token %}{{ form.preview_token }}
+{% for group in groups %}<details class="card registry-card import-store" {% if group.review or group.candidates %}open{% endif %}>
+  <summary><strong>{{ group.location }} · № {{ group.number }} · {{ group.name|default:'Без названия' }}</strong> — {{ group.address|default:'Адрес не указан' }} <span class="muted">(строка {{ group.row }})</span></summary>
+  <div class="import-store-action"><label>Магазин: {{ group.control }}</label></div>
+  <p>Режим уборки: <span class="source-text">{{ group.cleaning_mode|default:'не указан' }}</span>. Исходное ФОТ: {{ group.source_fot|default:'не указано' }}.</p>
+  {% if group.note %}<p class="source-text">{{ group.note }}</p>{% endif %}
+  {% if group.candidates %}<p class="registry-review">Есть похожие магазины. Выберите действие явно.</p>{% endif %}
+  {% for reason in group.review %}<div class="registry-review">{{ reason }}</div>{% endfor %}
+  {% for person in group.people %}<div class="import-person">
+    <div><strong>{{ person.role_label }} · {{ person.name|default:'Не назначен' }}</strong><span class="muted"> · строка {{ person.row }}</span></div>
+    <div>Телефон: {{ person.phone|default:'не указан' }} · {{ person.employment_label }}</div>
+    {% if person.individual_schedule %}<div class="source-text">Индивидуальный режим: {{ person.individual_schedule }}</div>{% endif %}
+    {% if person.note %}<div class="source-text">{{ person.note }}</div>{% endif %}
+    {% if person.candidates %}<div class="registry-review">Есть совпадения в CRM или этом импорте. Объединение требует вашего выбора.</div>{% endif %}
+    {% for reason in person.review %}<div class="registry-review">{{ reason }}</div>{% endfor %}
+    <label class="import-person-action">Действие: {{ person.control }}</label>
+  </div>{% endfor %}
+</details>{% endfor %}
+<div class="card registry-card"><label class="import-confirm-label">{{ form.confirm }} {{ form.confirm.label }}</label><div class="mt-3"><button class="btn btn-primary" type="submit">Применить выбранные действия</button> <a class="btn btn-light" href="{% url 'registry_import' %}">Отмена</a></div></div>
+</form>
+{% endif %}
+{% endblock %}{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261202-1"></script>{% endblock %}

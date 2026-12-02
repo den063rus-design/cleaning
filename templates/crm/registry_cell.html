@@ -1,0 +1,10 @@
+<div class="registry-cell" data-field="{{ cell.field }}" data-url="{{ cell.url }}" data-original="{{ cell.raw }}">
+  <div class="registry-cell-view"><span class="cell-display">{{ cell.display|default:'—' }}</span><button type="button" class="cell-edit" aria-label="Изменить: {{ cell.label }}" title="Изменить: {{ cell.label }}">✎</button></div>
+  <div class="registry-cell-editor" hidden>
+    {% if cell.choices %}<select class="form-select cell-input">{% for value,label in cell.choices %}<option value="{{ value }}" {% if value == cell.raw %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    {% elif cell.multiline %}<textarea class="form-control cell-input" rows="3">{{ cell.input_value }}</textarea>
+    {% else %}<input class="form-control cell-input" value="{{ cell.input_value }}" {% if cell.max_length %}maxlength="{{ cell.max_length }}"{% endif %}>{% endif %}
+    <div class="cell-buttons"><button class="btn btn-primary btn-sm cell-save" type="button">Сохранить</button><button class="btn btn-light btn-sm cell-cancel" type="button">Отмена</button></div>
+  </div>
+  <span class="cell-status" role="status" aria-live="polite"></span>
+</div>

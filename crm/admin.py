@@ -10,22 +10,22 @@ class CityAdmin(admin.ModelAdmin):
 
 @admin.register(Store)
 class StoreAdmin(admin.ModelAdmin):
-    list_display = ("name", "address", "city", "status", "latitude", "longitude")
+    list_display = ("name", "source_number", "address", "city", "status", "latitude", "longitude")
     list_filter = ("city", "status")
     search_fields = ("name", "address")
 
 
 @admin.register(Cleaner)
 class CleanerAdmin(admin.ModelAdmin):
-    list_display = ("last_name", "first_name", "phone", "status")
-    list_filter = ("status",)
-    search_fields = ("last_name", "first_name", "phone")
+    list_display = ("display_name", "last_name", "first_name", "phone", "status", "is_cleaner")
+    list_filter = ("status", "is_cleaner")
+    search_fields = ("display_name", "last_name", "first_name", "phone")
 
 
 @admin.register(CleanerStore)
 class CleanerStoreAdmin(admin.ModelAdmin):
-    list_display = ("cleaner", "store", "start_date", "end_date")
-    list_filter = ("store__city",)
+    list_display = ("cleaner", "store", "role", "employment", "is_active", "start_date", "end_date")
+    list_filter = ("store__city", "role", "is_active")
 
 
 @admin.register(ScheduleEntry)

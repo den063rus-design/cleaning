@@ -1,5 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
 
 from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Store
 
@@ -7,7 +9,7 @@ from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Stor
 class StoreForm(forms.ModelForm):
     class Meta:
         model = Store
-        fields = ["city", "name", "address", "latitude", "longitude", "opening_hours", "note", "status"]
+        fields = ["city", "name", "source_number", "address", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "review_notes", "status"]
         widgets = {"note": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, **kwargs):
@@ -22,7 +24,7 @@ class CleanerForm(forms.ModelForm):
 
     class Meta:
         model = Cleaner
-        fields = ["last_name", "first_name", "middle_name", "phone", "photo", "note", "status"]
+        fields = ["display_name", "last_name", "first_name", "middle_name", "phone", "photo", "note", "status"]
         widgets = {"note": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, city_id=None, **kwargs):
@@ -30,15 +32,19 @@ class CleanerForm(forms.ModelForm):
         stores = Store.objects.select_related("city").order_by("city__name", "name", "address")
         self.fields["stores"].queryset = stores
         if self.instance.pk and not self.is_bound:
-            self.initial["stores"] = self.instance.stores.values_list("pk", flat=True)
+            self.initial["stores"] = self.instance.store_links.filter(role=CleanerStore.Role.TS, is_active=True).values_list("store_id", flat=True)
 
+    @transaction.atomic
     def save(self, commit=True):
         cleaner = super().save(commit=commit)
         if commit:
             selected = self.cleaned_data["stores"]
-            CleanerStore.objects.filter(cleaner=cleaner).exclude(store__in=selected).delete()
+            CleanerStore.objects.filter(cleaner=cleaner, role=CleanerStore.Role.TS, is_active=True).exclude(store__in=selected).update(is_active=False, end_date=timezone.localdate())
             for store in selected:
-                CleanerStore.objects.get_or_create(cleaner=cleaner, store=store)
+                link, created = CleanerStore.objects.get_or_create(cleaner=cleaner, store=store, role=CleanerStore.Role.TS)
+                if not link.is_active:
+                    link.is_active, link.end_date = True, None
+                    link.save(update_fields=["is_active", "end_date"])
         return cleaner
 
 
@@ -56,7 +62,7 @@ class ScheduleForm(forms.ModelForm):
     def __init__(self, *args, city_id=None, **kwargs):
         super().__init__(*args, **kwargs)
         stores = Store.objects.select_related("city").order_by("city__name", "name", "address")
-        cleaners = Cleaner.objects.order_by("last_name", "first_name")
+        cleaners = Cleaner.objects.filter(is_cleaner=True).order_by("display_name", "last_name", "first_name")
         if city_id:
             stores = stores.filter(city_id=city_id)
         self.fields["store"].queryset = stores
