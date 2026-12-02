@@ -2,7 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const storePicker = document.querySelector("[data-registry-store-picker]");
   if (storePicker) {
     const form = storePicker.closest("form");
-    const value = storePicker.querySelector("input[name=store]");
+    const value = storePicker.querySelector("input[name=map_store]");
     const trigger = storePicker.querySelector(".registry-store-trigger");
     const list = storePicker.querySelector(".registry-store-options-panel");
     const options = [...storePicker.querySelectorAll("[role=option]")];
