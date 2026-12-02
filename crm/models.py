@@ -55,28 +55,24 @@ class Cleaner(models.Model):
         ACTIVE = "active", "Активный"
         ARCHIVED = "archived", "Архивный"
 
-    display_name = models.CharField("ФИО или введённое имя", max_length=255, blank=True)
-    last_name = models.CharField("Фамилия", max_length=100, blank=True)
-    first_name = models.CharField("Имя", max_length=100, blank=True)
-    middle_name = models.CharField("Отчество", max_length=100, blank=True)
+    display_name = models.CharField("ФИО", max_length=255)
     phone = models.CharField("Телефон", max_length=40, blank=True)
-    photo = models.ImageField("Фотография", upload_to="cleaners/", blank=True)
     note = models.TextField("Примечание", blank=True)
     status = models.CharField("Статус", max_length=12, choices=Status.choices, default=Status.ACTIVE)
     is_cleaner = models.BooleanField("Доступен в календаре уборщиков", default=True)
     stores = models.ManyToManyField(Store, through="CleanerStore", related_name="cleaners", blank=True, verbose_name="Магазины")
 
     class Meta:
-        ordering = ["last_name", "first_name"]
+        ordering = ["display_name"]
         verbose_name = "уборщик"
         verbose_name_plural = "уборщики"
 
     def __str__(self):
-        return self.display_name or " ".join(x for x in [self.last_name, self.first_name, self.middle_name] if x)
+        return self.display_name
 
     def clean(self):
-        if not self.display_name.strip() and not self.last_name.strip():
-            raise ValidationError("Укажите ФИО, имя или фамилию сотрудника.")
+        if not self.display_name.strip():
+            raise ValidationError("Укажите ФИО сотрудника.")
 
 
 class CleanerStore(models.Model):

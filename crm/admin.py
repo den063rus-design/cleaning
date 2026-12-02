@@ -17,9 +17,9 @@ class StoreAdmin(admin.ModelAdmin):
 
 @admin.register(Cleaner)
 class CleanerAdmin(admin.ModelAdmin):
-    list_display = ("display_name", "last_name", "first_name", "phone", "status", "is_cleaner")
+    list_display = ("display_name", "phone", "status", "is_cleaner")
     list_filter = ("status", "is_cleaner")
-    search_fields = ("display_name", "last_name", "first_name", "phone")
+    search_fields = ("display_name", "phone")
 
 
 @admin.register(CleanerStore)
@@ -32,7 +32,7 @@ class CleanerStoreAdmin(admin.ModelAdmin):
 class ScheduleEntryAdmin(admin.ModelAdmin):
     list_display = ("date", "store", "cleaner", "status", "start_time", "end_time")
     list_filter = ("store__city", "status", "date")
-    search_fields = ("store__name", "store__address", "cleaner__last_name", "comment")
+    search_fields = ("store__name", "store__address", "cleaner__display_name", "comment")
 
 
 @admin.register(AppSetting)

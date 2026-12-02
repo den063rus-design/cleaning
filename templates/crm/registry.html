@@ -49,7 +49,7 @@
       {% for role in missing_roles %}<p class="registry-vacancy">{{ role }} — не назначен</p>{% endfor %}
     </div>
     {% else %}
-    <div class="card registry-map-card"><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-city="{{ city.pk }}" data-save-coordinates="true"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div>
+    <div class="card registry-map-card"><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-city="{{ city.pk }}" data-save-coordinates="true"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div><p class="small text-muted mt-2 mb-0">Координаты сверены по данным <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> и <a href="https://yandex.ru/maps" target="_blank" rel="noopener">Яндекс Карт</a>.</p>
     {% endif %}
   </section>
 </div>

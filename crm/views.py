@@ -67,6 +67,14 @@ def schedule(request):
     cleaner_id = request.GET.get("cleaner", "")
     if store_id.isdigit():
         entries = entries.filter(store_id=store_id)
+        selected_store = stores.filter(pk=store_id).first()
+        if selected_store:
+            cleaners = cleaners.filter(
+                store_links__store=selected_store,
+                store_links__store__status=Store.Status.ACTIVE,
+                store_links__is_active=True,
+                store_links__role=CleanerStore.Role.TS,
+            ).distinct()
     if cleaner_id.isdigit():
         entries = entries.filter(cleaner_id=cleaner_id)
     by_date = {}
@@ -122,7 +130,7 @@ def cleaner_list(request):
         cleaners = cleaners.filter(store_links__store__id=store_id, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS)
     query = request.GET.get("q", "").strip()
     if query:
-        cleaners = cleaners.filter(Q(display_name__icontains=query) | Q(last_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(phone__icontains=query))
+        cleaners = cleaners.filter(Q(display_name__icontains=query) | Q(phone__icontains=query))
     stores = Store.objects.filter(status=Store.Status.ACTIVE, city=city) if city else Store.objects.filter(status=Store.Status.ACTIVE)
     return render(request, "crm/cleaner_list.html", {"cleaners": cleaners.distinct(), "stores": stores, "query": query, "status_filter": status, "selected_store": store_id})
 
@@ -130,7 +138,7 @@ def cleaner_list(request):
 @login_required
 def cleaner_form(request, pk=None):
     instance = get_object_or_404(Cleaner, pk=pk) if pk else None
-    form = CleanerForm(request.POST or None, request.FILES or None, instance=instance, city_id=current_city(request).pk if current_city(request) else None)
+    form = CleanerForm(request.POST or None, instance=instance, city_id=current_city(request).pk if current_city(request) else None)
     if form.is_valid():
         form.save()
         messages.success(request, "Карточка уборщика сохранена.")
@@ -225,7 +233,7 @@ def export_report(request):
         entries = entries.filter(store_id=store_id)
     if cleaner_id.isdigit():
         entries = entries.filter(cleaner_id=cleaner_id)
-    entries = entries.order_by("date", "store__city__name", "store__name", "cleaner__last_name")
+    entries = entries.order_by("date", "store__city__name", "store__name", "cleaner__display_name")
 
     wb = Workbook()
     detail = wb.active

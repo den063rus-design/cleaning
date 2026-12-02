@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from .import_parser import MAX_UPLOAD, normalized, phone_key
+from .import_parser import MAX_UPLOAD
 from .models import Cleaner, CleanerStore
 
 
@@ -20,10 +20,6 @@ class RegistryUploadForm(forms.Form):
 
 
 class RegistryLinkForm(forms.ModelForm):
-    new_name = forms.CharField(label="Или ФИО / имя нового сотрудника", max_length=255, required=False)
-    new_phone = forms.CharField(label="Телефон нового сотрудника", max_length=40, required=False)
-    separate_person = forms.BooleanField(label="Подтверждаю: совпадения проверены, это отдельный человек", required=False)
-
     class Meta:
         model = CleanerStore
         fields = ["cleaner", "role", "employment", "individual_schedule", "note"]
@@ -31,19 +27,7 @@ class RegistryLinkForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["cleaner"].queryset = Cleaner.objects.order_by("display_name", "last_name", "first_name")
-        self.fields["cleaner"].label = "Существующий сотрудник"
-        self.fields["cleaner"].empty_label = "Не назначен / создать нового ниже"
-
-    def clean(self):
-        values = super().clean()
-        if values.get("cleaner") and values.get("new_name"):
-            raise ValidationError("Выберите существующего сотрудника или введите нового.")
-        if values.get("new_phone") and not values.get("new_name"):
-            raise ValidationError("Для нового сотрудника укажите имя.")
-        if values.get("new_name") and not values.get("separate_person"):
-            matches = [p for p in Cleaner.objects.all() if normalized(str(p)) == normalized(values["new_name"]) or (
-                phone_key(values.get("new_phone")) and phone_key(p.phone) == phone_key(values["new_phone"]))]
-            if matches:
-                raise ValidationError("Есть совпадения по имени или телефону. Выберите человека из списка существующих либо подтвердите создание отдельной карточки.")
-        return values
+        self.fields["cleaner"].queryset = Cleaner.objects.order_by("display_name")
+        self.fields["cleaner"].label = "Сотрудник"
+        self.fields["cleaner"].required = True
+        self.fields["cleaner"].empty_label = "Выберите сотрудника"

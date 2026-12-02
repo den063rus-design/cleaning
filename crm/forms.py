@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -7,6 +9,12 @@ from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Stor
 
 
 class StoreForm(forms.ModelForm):
+    coordinates = forms.CharField(
+        label="Гео-точка магазина (широта, долгота)",
+        required=False,
+        help_text="Введите широту и долготу через запятую, например: 55.354700, 86.087300.",
+    )
+
     class Meta:
         model = Store
         fields = ["city", "name", "source_number", "address", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "status"]
@@ -19,6 +27,34 @@ class StoreForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["city"].queryset = City.objects.filter(is_active=True)
+        self.order_fields(["city", "name", "source_number", "address", "coordinates", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "status"])
+        if self.instance.pk and self.instance.latitude is not None and self.instance.longitude is not None:
+            self.initial["coordinates"] = f"{self.instance.latitude}, {self.instance.longitude}"
+
+    def clean(self):
+        cleaned = super().clean()
+        if "coordinates" not in cleaned:
+            return cleaned
+        raw_coordinates = cleaned["coordinates"].strip()
+        if not raw_coordinates:
+            cleaned["latitude"] = None
+            cleaned["longitude"] = None
+            return cleaned
+        parts = [part.strip() for part in raw_coordinates.split(",")]
+        if len(parts) != 2:
+            self.add_error("coordinates", "Введите две координаты через запятую: широта, долгота.")
+            return cleaned
+        try:
+            latitude, longitude = (Decimal(part.replace(" ", "")) for part in parts)
+        except InvalidOperation:
+            self.add_error("coordinates", "Координаты должны содержать числа с десятичной точкой.")
+            return cleaned
+        if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+            self.add_error("coordinates", "Широта должна быть от −90 до 90, долгота — от −180 до 180.")
+            return cleaned
+        cleaned["latitude"] = latitude
+        cleaned["longitude"] = longitude
+        return cleaned
 
 
 class CleanerForm(forms.ModelForm):
@@ -26,7 +62,7 @@ class CleanerForm(forms.ModelForm):
 
     class Meta:
         model = Cleaner
-        fields = ["display_name", "last_name", "first_name", "middle_name", "phone", "photo", "note", "status"]
+        fields = ["display_name", "phone", "note", "status"]
         widgets = {"note": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, city_id=None, **kwargs):
@@ -64,16 +100,20 @@ class ScheduleForm(forms.ModelForm):
     def __init__(self, *args, city_id=None, **kwargs):
         super().__init__(*args, **kwargs)
         stores = Store.objects.filter(status=Store.Status.ACTIVE).select_related("city").order_by("city__name", "name", "address")
-        cleaners = Cleaner.objects.filter(is_cleaner=True).order_by("display_name", "last_name", "first_name")
+        cleaners = Cleaner.objects.filter(is_cleaner=True).order_by("display_name")
         if city_id:
             stores = stores.filter(city_id=city_id)
+            cleaners = cleaners.filter(store_links__store__city_id=city_id, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
         self.fields["store"].queryset = stores
+        selected_store_id = self.data.get(self.add_prefix("store")) if self.is_bound else self.instance.store_id
+        if selected_store_id and str(selected_store_id).isdigit():
+            cleaners = cleaners.filter(store_links__store_id=selected_store_id, store_links__store__status=Store.Status.ACTIVE, store_links__is_active=True, store_links__role=CleanerStore.Role.TS).distinct()
         self.fields["cleaner"].queryset = cleaners
         if self.instance.pk:
             if self.instance.store_id and not stores.filter(pk=self.instance.store_id).exists():
                 self.fields["store"].queryset = stores | Store.objects.filter(pk=self.instance.store_id)
-            if self.instance.cleaner_id and not cleaners.filter(pk=self.instance.cleaner_id).exists():
-                self.fields["cleaner"].queryset = cleaners | Cleaner.objects.filter(pk=self.instance.cleaner_id)
+            if self.instance.cleaner_id and not self.fields["cleaner"].queryset.filter(pk=self.instance.cleaner_id).exists():
+                self.fields["cleaner"].queryset = self.fields["cleaner"].queryset | Cleaner.objects.filter(pk=self.instance.cleaner_id)
         self.fields["start_time"].required = False
         self.fields["end_time"].required = False
 

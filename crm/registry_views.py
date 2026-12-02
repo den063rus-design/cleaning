@@ -159,11 +159,6 @@ def add_link(request, pk):
                         raise ValidationError("Эту позицию уже изменили. Обновите карточку магазина.")
                 link = form.save(commit=False)
                 link.store = store
-                if form.cleaned_data["new_name"]:
-                    person = Cleaner(display_name=form.cleaned_data["new_name"], phone=form.cleaned_data["new_phone"], is_cleaner=link.role == CleanerStore.Role.TS)
-                    person.full_clean()
-                    person.save()
-                    link.cleaner = person
                 existing = CleanerStore.objects.filter(store=store, cleaner=link.cleaner, role=link.role).exclude(pk=link.pk).first() if link.cleaner_id else None
                 if existing and existing.is_active:
                     raise ValidationError("Этот сотрудник уже назначен на такую роль в магазине.")
@@ -185,7 +180,7 @@ def add_link(request, pk):
             form.add_error(None, exc)
         except IntegrityError:
             form.add_error(None, "Такая привязка уже существует. Обновите карточку магазина.")
-    return render(request, "crm/form.html", {"form": form, "title": "Назначить сотрудника", "help_text": "Выберите существующего человека, укажите нового или оставьте позицию незаполненной."})
+    return render(request, "crm/form.html", {"form": form, "title": "Назначить сотрудника", "help_text": "Выберите уборщика, который уже добавлен в разделе «Уборщики»."})
 
 
 @registry_access
