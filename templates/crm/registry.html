@@ -8,7 +8,7 @@
     <div class="card registry-card">
       <div class="registry-card-heading">
         <div><h2>{{ store.name|default:'Магазин' }}</h2><p>{{ store.city }} · {{ store.address }}</p></div>
-        <a class="btn btn-light btn-sm" href="{% url 'registry' %}?city={{ city.pk }}">← Вернуться к карте</a>
+        <a class="btn btn-light btn-sm" href="{% url 'registry' %}?city={{ city.pk }}{% if map_store %}&map_store={{ map_store.pk }}{% endif %}">← Вернуться к карте</a>
       </div>
       <p class="registry-hint">Двойной щелчок или ✎ — редактировать. Enter — сохранить, Esc — отменить. Shift+Enter — новая строка.</p>
       <div class="registry-fields">{% for cell in store_cells %}<div class="registry-field"><div class="registry-field-label">{{ cell.label }}</div>{% include 'crm/registry_cell.html' %}</div>{% endfor %}</div>
@@ -33,10 +33,10 @@
       {% for role in missing_roles %}<p class="registry-vacancy">{{ role }} — не назначен</p>{% endfor %}
     </div>
     {% else %}
-    <div class="card registry-map-card"><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div><p class="small text-muted mt-2 mb-0">Координаты сверены по данным <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> и <a href="https://yandex.ru/maps" target="_blank" rel="noopener">Яндекс Карт</a>.</p>
+    <div class="card registry-map-card"><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-filtered-store="{% if map_store %}true{% else %}false{% endif %}"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div>
     {% endif %}
   </section>
 </div>
 <form id="registry-csrf" hidden>{% csrf_token %}</form>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-3"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-1"></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-3"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-2"></script>{% endif %}{% endblock %}

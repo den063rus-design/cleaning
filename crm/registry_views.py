@@ -62,6 +62,8 @@ def registry(request):
         if city:
             request.session["city_id"] = str(city.pk)
     stores = Store.objects.select_related("city").filter(city=city, status=Store.Status.ACTIVE).order_by(Lower("name"), Lower("address"), "pk")
+    map_store_id = request.GET.get("map_store", "")
+    map_store = get_object_or_404(Store.objects.select_related("city"), pk=map_store_id, city=city, status=Store.Status.ACTIVE) if map_store_id.isdigit() else None
     selected = request.GET.get("store", "")
     store = get_object_or_404(Store.objects.select_related("city"), pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
     if store:
@@ -82,12 +84,16 @@ def registry(request):
     points = [{"id": item.pk, "name": item.name or "Магазин", "address": item.address,
                "city": item.city.name, "city_id": item.city_id,
                "lat": float(item.latitude) if item.latitude is not None else None,
-               "lon": float(item.longitude) if item.longitude is not None else None} for item in store_rows]
+               "lon": float(item.longitude) if item.longitude is not None else None} for item in store_rows
+              if map_store is None or item.pk == map_store.pk]
     setting = AppSetting.objects.filter(pk=1).first()
     api_key = (setting.yandex_maps_api_key if setting else "") or django_settings.YANDEX_MAPS_API_KEY
     center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
+    picker_store = map_store or store
+    selected_map_store_id = str(picker_store.pk) if picker_store else ""
     return render(request, "crm/registry.html", {"city": city, "registry_stores": store_rows,
-                  "selected_store_id": str(store.pk) if store else "", "store": store,
+                  "selected_map_store_id": selected_map_store_id, "picker_store": picker_store,
+                  "map_store": map_store, "store": store,
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
                   "missing_roles": missing_roles, "points": points, "api_key": api_key, "map_center": center})
 

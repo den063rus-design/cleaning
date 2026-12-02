@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const map = new ymaps.Map(root, { center: centers, zoom: 10, controls: ["zoomControl", "fullscreenControl"] });
     const mappedIds = new Set();
     const openStore = (point) => {
-      const params = new URLSearchParams({ city: String(point.city_id), store: String(point.id) });
+      const params = new URLSearchParams({ city: String(point.city_id), store: String(point.id), map_store: String(point.id) });
       window.location.href = `/registry/?${params}`;
     };
     const hasCoordinates = (point) => point.lat !== null && point.lat !== "" && point.lon !== null && point.lon !== ""
@@ -31,14 +31,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     error.hidden = true;
-    if (summary) {
+    if (summary && root.dataset.filteredStore === "true") {
+      summary.textContent = mappedIds.size
+        ? "На карте показан только выбранный магазин."
+        : "У выбранного магазина не задана гео-точка.";
+    } else if (summary) {
       const missing = points.length - mappedIds.size;
       summary.textContent = missing
         ? `Точек на карте: ${mappedIds.size} из ${points.length}. Для ${missing} магазинов гео-точка не задана.`
         : `На карте отмечены все магазины: ${mappedIds.size}.`;
     }
     const bounds = map.geoObjects.getBounds();
-    if (bounds) {
+    if (root.dataset.filteredStore === "true" && mappedIds.size === 1) {
+      const point = points.find(hasCoordinates);
+      if (point) map.setCenter([Number(point.lat), Number(point.lon)], 15);
+    } else if (bounds) {
       await map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48 });
       if (map.getZoom() > 15) map.setZoom(15);
     }
