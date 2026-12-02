@@ -10,9 +10,10 @@ class CityAdmin(admin.ModelAdmin):
 
 @admin.register(Store)
 class StoreAdmin(admin.ModelAdmin):
-    list_display = ("name", "source_number", "address", "city", "status", "latitude", "longitude")
+    list_display = ("name", "address", "city", "status", "latitude", "longitude")
     list_filter = ("city", "status")
     search_fields = ("name", "address")
+    exclude = ("source_number",)
 
 
 @admin.register(Cleaner)

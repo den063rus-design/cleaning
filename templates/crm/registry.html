@@ -12,7 +12,7 @@
     <div class="registry-store-options" role="list" aria-label="Список магазинов">
       {% for item in stores %}
       <a role="listitem" class="registry-store-option {% if item.pk == store.pk %}selected{% endif %}" href="{% url 'registry' %}?city={{ city.pk }}&amp;store={{ item.pk }}&amp;q={{ query|urlencode }}">
-        <strong>{{ item.name|default:item.source_number|default:'Без названия' }}</strong>
+        <strong>{{ item.name|default:item.address|default:'Без названия' }}</strong>
         <span>— {{ item.address|default:'Адрес не указан' }}</span>
         <small data-store-status="{{ item.pk }}">{% if not item.has_coordinates %}Гео-точка не задана{% endif %}</small>
       </a>
@@ -23,7 +23,7 @@
     {% if store %}
     <div class="card registry-card">
       <div class="registry-card-heading">
-        <div><h2>{{ store.name|default:store.source_number|default:'Магазин' }}</h2><p>{{ store.city }} · {{ store.address }}</p></div>
+        <div><h2>{{ store.name|default:'Магазин' }}</h2><p>{{ store.city }} · {{ store.address }}</p></div>
         <a class="btn btn-light btn-sm" href="{% url 'registry' %}?city={{ city.pk }}">← Вернуться к карте</a>
       </div>
       <p class="registry-hint">Двойной щелчок или ✎ — редактировать. Enter — сохранить, Esc — отменить. Shift+Enter — новая строка.</p>

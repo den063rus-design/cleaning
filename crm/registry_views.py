@@ -33,7 +33,7 @@ def registry_access(view):
 
 
 EDITABLE = {
-    "store": (Store, ("name", "source_number", "address", "cleaning_mode", "source_fot", "note")),
+    "store": (Store, ("name", "address", "cleaning_mode", "source_fot", "note")),
     "person": (Cleaner, ("display_name", "phone", "status")),
     "link": (CleanerStore, ("role", "employment", "individual_schedule", "note")),
 }
@@ -64,7 +64,7 @@ def registry(request):
     stores = Store.objects.select_related("city").filter(city=city, status=Store.Status.ACTIVE).order_by(Lower("name"), Lower("address"), "pk")
     query = request.GET.get("q", "").strip()
     if query:
-        stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query) | Q(source_number__icontains=query))
+        stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query))
     selected = request.GET.get("store", "")
     store = get_object_or_404(Store.objects.select_related("city"), pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
     if store:
@@ -82,7 +82,7 @@ def registry(request):
             rows.append({"link": link, "person_cells": cells(link.cleaner, "person", ("display_name", "phone", "status")) if link.cleaner_id else [],
                          "link_cells": cells(link, "link", ("role", "employment", "individual_schedule", "note"))})
         missing_roles = [label for value, label in CleanerStore.Role.choices if value not in present]
-    points = [{"id": item.pk, "name": item.name or item.source_number or "Магазин", "address": item.address,
+    points = [{"id": item.pk, "name": item.name or "Магазин", "address": item.address,
                "city": item.city.name, "city_id": item.city_id,
                "lat": float(item.latitude) if item.latitude is not None else None,
                "lon": float(item.longitude) if item.longitude is not None else None} for item in store_rows]
