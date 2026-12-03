@@ -38,7 +38,7 @@ def build_preview(batch, data=None):
             else:
                 choices = [("skip", "Пропустить магазин и его сотрудников"), ("new", "Создать магазин")]
                 choices += [(f"store:{s.pk}", f"Связать с существующим: {s}") for s in candidates]
-                initial = "skip" if candidates else "new"
+                initial = f"store:{candidates[0].pk}" if len(candidates) == 1 else "new"
                 counts["stores"] += initial == "new"
             item["candidates"] = bool(candidates) and not binding
             form.fields[item["field"]] = forms.ChoiceField(label="Действие с магазином", choices=choices, initial=initial)
@@ -62,7 +62,21 @@ def build_preview(batch, data=None):
                     choices = [("skip", "Пропустить запись"), ("new", "Создать отдельного человека")]
                     choices += [(f"person:{p.pk}", f"Связать с сотрудником: {p} · {p.phone or 'телефон не указан'}") for p in matches]
                     choices += [(f"row:{p['key']}", f"Тот же человек, что в Excel: {p['location']}, строка {p['row']}") for p in previous]
-                    initial = "skip" if matches or previous else "new"
+                    source_phone = phone_key(person["phone"])
+                    exact_phone_matches = [p for p in matches if source_phone and phone_key(p.phone) == source_phone]
+                    exact_previous_phone = [p for p in previous if source_phone and phone_key(p["phone"]) == source_phone]
+                    exact_name_matches = [p for p in matches if not source_phone and normalized(str(p)) == normalized(person["name"])]
+                    exact_previous_name = [p for p in previous if not source_phone and normalized(p["name"]) == normalized(person["name"])]
+                    if len(exact_phone_matches) == 1:
+                        initial = f"person:{exact_phone_matches[0].pk}"
+                    elif exact_previous_phone:
+                        initial = f"row:{exact_previous_phone[0]['key']}"
+                    elif len(exact_name_matches) == 1:
+                        initial = f"person:{exact_name_matches[0].pk}"
+                    elif len(exact_previous_name) == 1:
+                        initial = f"row:{exact_previous_name[0]['key']}"
+                    else:
+                        initial = "new"
                     counts["people"] += initial == "new" and form.fields[item["field"]].initial != "skip"
                 else:
                     choices = [("skip", "Пропустить запись"), ("vacancy", "Сохранить незаполненную позицию и примечания")]
@@ -131,6 +145,8 @@ def apply_import(batch_id, user, data):
             if action == "skip":
                 result["skipped"] += 1
                 continue
+            if person["role"] == CleanerStore.Role.JANITOR:
+                Store.objects.filter(pk=store.pk).update(needs_janitor=True)
             if action == "keep":
                 previous = RegistrySource.objects.get(key=person["key"])
                 if previous.link_id:
@@ -148,6 +164,9 @@ def apply_import(batch_id, user, data):
                 cleaner = resolved.get(action.split(":")[1])
                 if cleaner is None:
                     raise ValidationError("Ссылка на другую строку Excel ведёт к пропущенной или незаполненной позиции. Выберите сотрудника либо пропустите запись.")
+            if cleaner and cleaner.status != Cleaner.Status.ACTIVE:
+                cleaner.status = Cleaner.Status.ACTIVE
+                cleaner.save(update_fields=["status"])
             if cleaner and person["role"] == CleanerStore.Role.TS and not cleaner.is_cleaner:
                 cleaner.is_cleaner = True
                 cleaner.save(update_fields=["is_cleaner"])
