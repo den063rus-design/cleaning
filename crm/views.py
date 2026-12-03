@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
@@ -99,6 +100,57 @@ def store_list(request):
     query = request.GET.get("q", "").strip()
     if query:
         stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query))
+    stores = list(stores)
+    store_ids = [store.pk for store in stores]
+    role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
+    links = CleanerStore.objects.filter(
+        store_id__in=store_ids,
+        is_active=True,
+        cleaner__isnull=False,
+        cleaner__status=Cleaner.Status.ACTIVE,
+    ).select_related("store", "cleaner")
+    links_by_store = {store_id: [] for store_id in store_ids}
+
+    def editable_cells(obj, kind, field_names):
+        result = []
+        for name in field_names:
+            field = obj._meta.get_field(name)
+            value = getattr(obj, name)
+            display = dict(field.choices).get(value, value) if field.choices else value
+            if kind == "person" and name == "display_name":
+                display = str(obj)
+            result.append({
+                "label": field.verbose_name,
+                "field": name,
+                "raw": value,
+                "display": display,
+                "input_value": display if name == "display_name" else value,
+                "choices": field.choices,
+                "multiline": field.get_internal_type() == "TextField",
+                "max_length": field.max_length,
+                "url": reverse("registry_update", args=[kind, obj.pk]),
+            })
+        return result
+
+    for link in sorted(
+        links,
+        key=lambda item: (item.store_id, role_order.get(item.role, len(role_order)), item.pk),
+    ):
+        links_by_store[link.store_id].append({
+            "link": link,
+            "person_cells": editable_cells(link.cleaner, "person", ("display_name", "phone")),
+            "link_cells": editable_cells(link, "link", ("role", "employment", "individual_schedule", "note")),
+        })
+
+    for store in stores:
+        groups = []
+        store_rows = links_by_store[store.pk]
+        for value, label in CleanerStore.Role.choices:
+            group_rows = [row for row in store_rows if row["link"].role == value]
+            required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
+            if group_rows or required:
+                groups.append({"value": value, "label": label, "rows": group_rows})
+        store.staff_groups = groups
     return render(request, "crm/store_list.html", {"stores": stores, "query": query, "status_filter": status})
 
 
