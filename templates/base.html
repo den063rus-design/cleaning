@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Уборка · CRM{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="{% static 'crm/app.css' %}?v=20261203-3" rel="stylesheet">
+  <link href="{% static 'crm/app.css' %}?v=20261203-4" rel="stylesheet">
   {% block extra_head %}{% endblock %}
 </head>
 <body class="{% if request.resolver_match.url_name == 'registry' %}registry-home{% endif %}">
@@ -15,18 +15,18 @@
   <aside class="sidebar" id="app-sidebar">
     <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Свернуть меню" aria-expanded="true" title="Свернуть меню">‹</button>
     <a class="brand" href="{% url 'home' %}"><span class="brand-icon">У</span><span class="brand-text">Чистый график<small>CRM уборки</small></span></a>
-    <div class="nav-label">РАБОЧЕЕ</div>
-    <nav class="nav flex-column">
+    <nav class="nav flex-column sidebar-navigation">
+      <div class="nav-label">РАБОЧЕЕ</div>
       {% if user.is_staff or user.is_superuser %}<a class="nav-link {% if 'registry' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'registry' %}" title="Реестр"><span class="nav-icon">☷</span><span class="nav-text">Реестр</span></a>{% endif %}
       <a class="nav-link {% if request.resolver_match.url_name == 'schedule' %}active{% endif %}" href="{% url 'schedule' %}" title="Расписание"><span class="nav-icon">▦</span><span class="nav-text">Расписание</span></a>
       <a class="nav-link {% if 'cleaner' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'cleaner_list' %}" title="ТС"><span class="nav-icon">♙</span><span class="nav-text">ТС</span></a>
       <a class="nav-link {% if 'store' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'store_list' %}" title="Магазины"><span class="nav-icon">▤</span><span class="nav-text">Магазины</span></a>
       <a class="nav-link {% if request.resolver_match.url_name == 'report_export' %}active{% endif %}" href="{% url 'schedule' %}#reports" title="Отчёты"><span class="nav-icon">↧</span><span class="nav-text">Отчёты</span></a>
-    </nav>
-    {% if user.is_superuser %}<div class="nav-label mt-4">АДМИНИСТРИРОВАНИЕ</div><nav class="nav flex-column">
+      {% if user.is_superuser %}<div class="nav-label mt-4">АДМИНИСТРИРОВАНИЕ</div>
       <a class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'settings' %}" title="Настройки"><span class="nav-icon">⚙</span><span class="nav-text">Настройки</span></a>
       <a class="nav-link" href="{% url 'admin:index' %}" title="Пользователи системы"><span class="nav-icon">♧</span><span class="nav-text">Пользователи системы</span></a>
-    </nav>{% endif %}
+      {% endif %}
+    </nav>
   </aside>
   <main class="main-area">
     <header class="topbar">

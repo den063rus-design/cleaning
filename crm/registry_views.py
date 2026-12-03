@@ -76,7 +76,7 @@ def registry(request):
     store_rows = list(stores)
     for item in store_rows:
         apply_known_coordinates(item)
-    rows, missing_roles = [], []
+    rows, missing_roles, role_groups = [], [], []
     if store:
         role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
         links = sorted(store.cleaner_links.filter(is_active=True).select_related("cleaner"), key=lambda link: (role_order.get(link.role, len(role_order)), link.pk))
@@ -86,6 +86,8 @@ def registry(request):
             rows.append({"link": link, "person_cells": cells(link.cleaner, "person", ("display_name", "phone", "status")) if link.cleaner_id else [],
                          "link_cells": cells(link, "link", ("role", "employment", "individual_schedule", "note"))})
         missing_roles = [label for value, label in CleanerStore.Role.choices if value not in present]
+        role_groups = [{"label": label, "rows": [row for row in rows if row["link"].role == value]}
+                       for value, label in CleanerStore.Role.choices]
     points = [{"id": item.pk, "name": item.name or "Магазин", "address": item.address,
                "city": item.city.name, "city_id": item.city_id,
                "lat": float(item.latitude) if item.latitude is not None else None,
@@ -100,7 +102,8 @@ def registry(request):
                   "selected_map_store_id": selected_map_store_id, "picker_store": picker_store,
                   "map_store": map_store, "store": store,
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
-                  "missing_roles": missing_roles, "points": points, "api_key": api_key, "map_center": center})
+                  "role_groups": role_groups, "missing_roles": missing_roles, "points": points,
+                  "api_key": api_key, "map_center": center})
 
 
 @registry_access

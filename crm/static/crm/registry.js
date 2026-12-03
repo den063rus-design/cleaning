@@ -100,6 +100,7 @@ document.addEventListener("DOMContentLoaded", () => {
         view.hidden = false;
         editor.hidden = true;
         status.textContent = "Сохранено";
+        if (cell.dataset.field === "role") window.location.reload();
       } catch (error) {
         status.textContent = error.message || "Ошибка соединения. Изменение не сохранено.";
         status.classList.add("error");

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Магазины · Чистый график{% endblock %}{% block page_heading %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-5">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-6">{% endblock %}
 {% block content %}
 <div class="registry-layout">
   <section class="registry-main">
@@ -20,8 +20,8 @@
       <p class="registry-hint">Режим уборки — общая норма магазина. Он не создаёт назначения в календаре. Значение ФОТ хранится как исходное поле Excel и не используется в расчётах.</p>
     </div>
     <div class="card registry-card">
-      <div class="registry-card-heading"><div><h2>Сотрудники магазина</h2><p class="registry-hint">Имя и телефон относятся к человеку во всех его магазинах. Роль, трудоустройство, режим и примечание — к этой привязке. Нажмите ✎ рядом со значением, чтобы изменить его.</p></div><a class="btn btn-primary btn-sm" href="{% url 'registry_add_link' store.pk %}">＋ Назначить сотрудника</a></div>
-      <div class="table-responsive"><table class="table registry-table"><thead><tr><th>Роль</th><th>ФИО / имя</th><th>Телефон</th><th>Трудоустройство</th><th>Индивидуальный режим</th><th>Примечание</th><th>Статус человека</th><th></th></tr></thead><tbody>
+      <div class="registry-card-heading"><div><h2>Сотрудники магазина</h2><p class="registry-hint">Имя и телефон относятся к человеку во всех его магазинах. Остальные данные — к привязке. Нажмите ✎ рядом со значением, чтобы изменить его.</p></div><a class="btn btn-primary btn-sm" href="{% url 'registry_add_link' store.pk %}">＋ Назначить сотрудника</a></div>
+      <div class="registry-desktop-staff d-none d-md-block"><div class="table-responsive"><table class="table registry-table"><thead><tr><th>Роль</th><th>ФИО / имя</th><th>Телефон</th><th>Трудоустройство</th><th>Индивидуальный режим</th><th>Примечание</th><th>Статус человека</th><th></th></tr></thead><tbody>
         {% for row in rows %}<tr>
           <td>{% include 'crm/registry_cell.html' with cell=row.link_cells.0 %}</td>
           {% if row.link.cleaner_id %}<td>{% include 'crm/registry_cell.html' with cell=row.person_cells.0 %}</td><td>{% include 'crm/registry_cell.html' with cell=row.person_cells.1 %}</td>{% else %}<td>Не назначен<br><a href="{% url 'registry_add_link' store.pk %}?slot={{ row.link.pk }}">Заполнить позицию</a></td><td>—</td>{% endif %}
@@ -29,8 +29,25 @@
           <td>{% if row.link.cleaner_id %}{% include 'crm/registry_cell.html' with cell=row.person_cells.2 %}{% else %}—{% endif %}</td>
           <td><form method="post" action="{% url 'registry_detach' row.link.pk %}" data-confirm="Снять привязку к магазину? Старые назначения сохранятся.">{% csrf_token %}<button class="btn btn-light btn-sm registry-detach-button">Снять</button></form></td>
         </tr>{% empty %}<tr><td colspan="8">Сотрудники ещё не назначены.</td></tr>{% endfor %}
-      </tbody></table></div>
-      {% for role in missing_roles %}<p class="registry-vacancy">{{ role }} — не назначен</p>{% endfor %}
+      </tbody></table></div>{% for role in missing_roles %}<p class="registry-vacancy">{{ role }} — не назначен</p>{% endfor %}</div>
+      <div class="registry-mobile-staff d-md-none">
+        {% for group in role_groups %}<details class="registry-role-accordion">
+          <summary><strong>{{ group.label }}</strong><span class="registry-role-count">{{ group.rows|length }}</span><span class="registry-role-toggle" aria-hidden="true"></span></summary>
+          <div class="registry-role-content">
+            {% for row in group.rows %}<article class="registry-mobile-person">
+              {% if row.link.cleaner_id %}<div class="registry-mobile-person-name">{% include 'crm/registry_cell.html' with cell=row.person_cells.0 %}</div>{% else %}<div class="registry-mobile-vacancy"><strong>Сотрудник не назначен</strong><a href="{% url 'registry_add_link' store.pk %}?slot={{ row.link.pk }}">Заполнить позицию</a></div>{% endif %}
+              <div class="registry-mobile-fields">
+                <div class="registry-mobile-field"><span>Роль</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.0 %}</div>
+                {% if row.link.cleaner_id %}<div class="registry-mobile-field"><span>Телефон</span>{% include 'crm/registry_cell.html' with cell=row.person_cells.1 %}</div><div class="registry-mobile-field"><span>Статус человека</span>{% include 'crm/registry_cell.html' with cell=row.person_cells.2 %}</div>{% endif %}
+                <div class="registry-mobile-field"><span>Трудоустройство</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.1 %}</div>
+                <div class="registry-mobile-field"><span>Индивидуальный режим</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.2 %}</div>
+                <div class="registry-mobile-field"><span>Примечание</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.3 %}</div>
+              </div>
+              <form method="post" action="{% url 'registry_detach' row.link.pk %}" data-confirm="Снять привязку к магазину? Старые назначения сохранятся.">{% csrf_token %}<button class="btn btn-light btn-sm registry-detach-button" aria-label="Снять привязку к магазину">Снять</button></form>
+            </article>{% empty %}<p class="registry-role-empty">В этой роли пока никого нет.</p>{% endfor %}
+          </div>
+        </details>{% endfor %}
+      </div>
     </div>
     {% else %}
     <div class="card registry-map-card"><form id="registry-map-search" class="registry-map-search" role="search"><label class="visually-hidden" for="registry-map-search-input">Поиск адреса на карте</label><div class="registry-map-search-row"><input id="registry-map-search-input" type="search" maxlength="255" placeholder="Введите адрес для поиска на карте" autocomplete="street-address"><button class="btn btn-primary" type="submit">Найти</button></div><div id="registry-map-search-status" class="registry-map-search-status" role="status" aria-live="polite"></div></form><div id="registry-map-root" data-api-key="{{ api_key }}" data-center="{{ map_center|join:',' }}" data-city="{{ city.name }}" data-filtered-store="{% if map_store %}true{% else %}false{% endif %}"></div><div id="registry-map-summary" class="registry-map-summary" role="status" aria-live="polite"></div><div id="registry-map-error" class="map-overlay" hidden></div>{{ points|json_script:'registry-map-points' }}</div>
@@ -39,4 +56,4 @@
 </div>
 <form id="registry-csrf" hidden>{% csrf_token %}</form>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-4"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-4"></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261203-5"></script>{% if not store %}<script src="{% static 'crm/map-api.js' %}?v=20261202-2"></script><script src="{% static 'crm/registry-map.js' %}?v=20261203-4"></script>{% endif %}{% endblock %}
