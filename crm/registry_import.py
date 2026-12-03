@@ -51,7 +51,7 @@ def build_preview(batch, data=None):
                     (phone_key(person["phone"]) and phone_key(p.phone) == phone_key(person["phone"])) or
                     (normalized(str(p)) and (normalized(str(p)) == normalized(person["name"]) or
                      SequenceMatcher(None, normalized(str(p)), normalized(person["name"])).ratio() >= 0.88)))]
-                previous = [p for p in earlier if person["name"] and (
+                previous = [p for p in earlier if person["name"] and p["name"] and (
                     (phone_key(person["phone"]) and phone_key(p["phone"]) == phone_key(person["phone"])) or
                     (normalized(p["name"]) == normalized(person["name"]) or
                      SequenceMatcher(None, normalized(p["name"]), normalized(person["name"])).ratio() >= 0.88))]
