@@ -79,15 +79,24 @@ def registry(request):
     rows, missing_roles, role_groups = [], [], []
     if store:
         role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
-        links = sorted(store.cleaner_links.filter(is_active=True).select_related("cleaner"), key=lambda link: (role_order.get(link.role, len(role_order)), link.pk))
-        present = set()
+        links = sorted(
+            store.cleaner_links.filter(
+                is_active=True,
+                cleaner__isnull=False,
+                cleaner__status=Cleaner.Status.ACTIVE,
+            ).select_related("cleaner"),
+            key=lambda link: (role_order.get(link.role, len(role_order)), link.pk),
+        )
         for link in links:
-            present.add(link.role)
             rows.append({"link": link, "person_cells": cells(link.cleaner, "person", ("display_name", "phone", "status")) if link.cleaner_id else [],
                          "link_cells": cells(link, "link", ("role", "employment", "individual_schedule", "note"))})
-        missing_roles = [label for value, label in CleanerStore.Role.choices if value not in present]
-        role_groups = [{"label": label, "rows": [row for row in rows if row["link"].role == value]}
-                       for value, label in CleanerStore.Role.choices]
+        for value, label in CleanerStore.Role.choices:
+            group_rows = [row for row in rows if row["link"].role == value]
+            required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
+            if group_rows or required:
+                role_groups.append({"value": value, "label": label, "rows": group_rows})
+                if not group_rows:
+                    missing_roles.append(label)
     points = [{"id": item.pk, "name": item.name or "Магазин", "address": item.address,
                "city": item.city.name, "city_id": item.city_id,
                "lat": float(item.latitude) if item.latitude is not None else None,
@@ -181,6 +190,8 @@ def update_cell(request, kind, pk):
                 raise ValidationError("У магазина должно быть название или адрес.")
             obj.full_clean()
             obj.save(update_fields=[name])
+            if isinstance(obj, CleanerStore) and obj.role == CleanerStore.Role.JANITOR:
+                Store.objects.filter(pk=obj.store_id).update(needs_janitor=True)
             if isinstance(obj, CleanerStore) and obj.cleaner_id and obj.role == CleanerStore.Role.TS:
                 Cleaner.objects.filter(pk=obj.cleaner_id).update(is_cleaner=True)
             display = cells(obj, kind, [name])[0]["display"]
@@ -196,7 +207,9 @@ def add_link(request, pk):
     store = get_object_or_404(Store, pk=pk)
     slot_id = request.GET.get("slot", "")
     slot = get_object_or_404(CleanerStore, pk=slot_id, store=store, cleaner__isnull=True, is_active=True) if slot_id.isdigit() else None
-    form = RegistryLinkForm(request.POST or None, instance=slot)
+    requested_role = request.GET.get("role", "")
+    initial = {"role": requested_role} if not slot and requested_role in dict(CleanerStore.Role.choices) else {}
+    form = RegistryLinkForm(request.POST or None, instance=slot, initial=initial)
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
@@ -214,12 +227,16 @@ def add_link(request, pk):
                     existing.is_active, existing.end_date = True, None
                     existing.full_clean()
                     existing.save(update_fields=["is_active", "end_date"])
+                    if existing.role == CleanerStore.Role.JANITOR:
+                        Store.objects.filter(pk=store.pk).update(needs_janitor=True)
                     if existing.role == CleanerStore.Role.TS and existing.cleaner_id:
                         Cleaner.objects.filter(pk=existing.cleaner_id).update(is_cleaner=True)
                     messages.success(request, "Ранее снятая привязка восстановлена с сохранением истории.")
                     return redirect(f"{reverse('registry')}?city={store.city_id}&store={store.pk}")
                 link.full_clean()
                 link.save()
+                if link.role == CleanerStore.Role.JANITOR:
+                    Store.objects.filter(pk=store.pk).update(needs_janitor=True)
                 if link.cleaner_id and link.role == CleanerStore.Role.TS:
                     Cleaner.objects.filter(pk=link.cleaner_id).update(is_cleaner=True)
             messages.success(request, "Привязка сотрудника сохранена.")

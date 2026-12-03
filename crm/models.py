@@ -34,6 +34,7 @@ class Store(models.Model):
     latitude = models.DecimalField("Широта", max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField("Долгота", max_digits=9, decimal_places=6, null=True, blank=True)
     opening_hours = models.CharField("График работы магазина", max_length=160, blank=True)
+    needs_janitor = models.BooleanField("Нужен дворник", default=False)
     note = models.TextField("Примечание", blank=True)
     status = models.CharField("Статус", max_length=12, choices=Status.choices, default=Status.ACTIVE)
 

@@ -17,7 +17,7 @@ class StoreForm(forms.ModelForm):
 
     class Meta:
         model = Store
-        fields = ["city", "name", "address", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "status"]
+        fields = ["city", "name", "address", "latitude", "longitude", "opening_hours", "needs_janitor", "cleaning_mode", "source_fot", "note", "status"]
         widgets = {
             "latitude": forms.HiddenInput(),
             "longitude": forms.HiddenInput(),
@@ -27,7 +27,8 @@ class StoreForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["city"].queryset = City.objects.filter(is_active=True)
-        self.order_fields(["city", "name", "address", "coordinates", "latitude", "longitude", "opening_hours", "cleaning_mode", "source_fot", "note", "status"])
+        self.order_fields(["city", "name", "address", "coordinates", "latitude", "longitude", "opening_hours", "needs_janitor", "cleaning_mode", "source_fot", "note", "status"])
+        self.fields["needs_janitor"].help_text = "В карточке магазина будет отдельная строка дворника, даже если сотрудник ещё не назначен."
         if self.instance.pk and self.instance.latitude is not None and self.instance.longitude is not None:
             self.initial["coordinates"] = f"{self.instance.latitude}, {self.instance.longitude}"
 

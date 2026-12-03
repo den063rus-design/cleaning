@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Магазины · Чистый график{% endblock %}{% block page_heading %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-6">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261203-7">{% endblock %}
 {% block content %}
 <div class="registry-layout">
   <section class="registry-main">
@@ -34,17 +34,16 @@
         {% for group in role_groups %}<details class="registry-role-accordion">
           <summary><strong>{{ group.label }}</strong><span class="registry-role-count">{{ group.rows|length }}</span><span class="registry-role-toggle" aria-hidden="true"></span></summary>
           <div class="registry-role-content">
-            {% for row in group.rows %}<article class="registry-mobile-person">
-              {% if row.link.cleaner_id %}<div class="registry-mobile-person-name">{% include 'crm/registry_cell.html' with cell=row.person_cells.0 %}</div>{% else %}<div class="registry-mobile-vacancy"><strong>Сотрудник не назначен</strong><a href="{% url 'registry_add_link' store.pk %}?slot={{ row.link.pk }}">Заполнить позицию</a></div>{% endif %}
+            {% if group.rows %}{% for row in group.rows %}<article class="registry-mobile-person">
+              <div class="registry-mobile-person-name">{% include 'crm/registry_cell.html' with cell=row.person_cells.0 %}</div>
               <div class="registry-mobile-fields">
-                <div class="registry-mobile-field"><span>Роль</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.0 %}</div>
-                {% if row.link.cleaner_id %}<div class="registry-mobile-field"><span>Телефон</span>{% include 'crm/registry_cell.html' with cell=row.person_cells.1 %}</div><div class="registry-mobile-field"><span>Статус человека</span>{% include 'crm/registry_cell.html' with cell=row.person_cells.2 %}</div>{% endif %}
+                <div class="registry-mobile-field"><span>Телефон</span>{% include 'crm/registry_cell.html' with cell=row.person_cells.1 %}</div>
                 <div class="registry-mobile-field"><span>Трудоустройство</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.1 %}</div>
                 <div class="registry-mobile-field"><span>Индивидуальный режим</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.2 %}</div>
                 <div class="registry-mobile-field"><span>Примечание</span>{% include 'crm/registry_cell.html' with cell=row.link_cells.3 %}</div>
               </div>
               <form method="post" action="{% url 'registry_detach' row.link.pk %}" data-confirm="Снять привязку к магазину? Старые назначения сохранятся.">{% csrf_token %}<button class="btn btn-light btn-sm registry-detach-button" aria-label="Снять привязку к магазину">Снять</button></form>
-            </article>{% empty %}<p class="registry-role-empty">В этой роли пока никого нет.</p>{% endfor %}
+            </article>{% endfor %}{% else %}<div class="registry-role-vacancy"><span>{{ group.label }} пока не назначен.</span><a class="btn btn-outline-primary btn-sm" href="{% url 'registry_add_link' store.pk %}?role={{ group.value }}">Назначить сотрудника</a></div>{% endif %}
           </div>
         </details>{% endfor %}
       </div>
