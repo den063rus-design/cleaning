@@ -53,22 +53,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       searchButton.disabled = true;
       searchStatus.textContent = "Ищем адрес…";
       if (summary) summary.textContent = "";
-      const city = root.dataset.city || "";
-      const query = city && !address.toLocaleLowerCase("ru-RU").includes(city.toLocaleLowerCase("ru-RU"))
-        ? `${address}, ${city}`
-        : address;
-
       try {
-        const result = await ymaps.geocode(query, { results: 1 });
-        const geoObject = result.geoObjects.get(0);
-        if (!geoObject) {
-          searchStatus.textContent = "Адрес не найден. Уточните адрес или добавьте город.";
+        const response = await fetch(`/registry/geocode/?${new URLSearchParams({ q: address })}`, {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          searchStatus.textContent = result.error || "Не удалось выполнить поиск адреса.";
           return;
         }
 
         if (searchMarker) map.geoObjects.remove(searchMarker);
-        const coordinates = geoObject.geometry.getCoordinates();
-        const foundAddress = geoObject.getAddressLine() || geoObject.properties.get("name") || query;
+        const coordinates = [result.latitude, result.longitude];
+        const foundAddress = result.address || address;
         searchMarker = new ymaps.Placemark(coordinates, {
           hintContent: foundAddress,
           balloonContentHeader: "Точка поиска",
@@ -79,7 +77,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         searchStatus.textContent = `Найдено: ${foundAddress}. Точка временная, в CRM не сохраняется.`;
       } catch (cause) {
         console.error("Не удалось найти адрес на карте:", cause);
-        searchStatus.textContent = "Поиск не сработал. Проверьте адрес и доступность Геокодера Яндекса для ключа.";
+        searchStatus.textContent = "Не удалось связаться с сервером поиска адреса. Обновите страницу и повторите попытку.";
       } finally {
         searchInProgress = false;
         searchButton.disabled = false;

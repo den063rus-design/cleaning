@@ -3,6 +3,7 @@ from django.urls import path
 from . import registry_views, views
 
 urlpatterns = [
+    path("registry/geocode/", registry_views.geocode_address, name="registry_geocode"),
     path("registry/", registry_views.registry, name="registry"),
     path("registry/import/", registry_views.import_upload, name="registry_import"),
     path("registry/import/<uuid:pk>/", registry_views.import_preview, name="registry_import_preview"),

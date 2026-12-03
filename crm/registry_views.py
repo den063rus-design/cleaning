@@ -1,4 +1,9 @@
 from functools import wraps
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
 from django.conf import settings as django_settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .import_parser import parse_workbook
 from .known_coordinates import apply_known_coordinates
@@ -96,6 +101,60 @@ def registry(request):
                   "map_store": map_store, "store": store,
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
                   "missing_roles": missing_roles, "points": points, "api_key": api_key, "map_center": center})
+
+
+@registry_access
+@require_GET
+def geocode_address(request):
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"error": "Введите адрес для поиска."}, status=400)
+    if len(query) > 255:
+        return JsonResponse({"error": "Адрес слишком длинный."}, status=400)
+
+    city = current_city(request)
+    if city and city.name.casefold() not in query.casefold():
+        query = f"{query}, {city.name}"
+
+    setting = AppSetting.objects.filter(pk=1).first()
+    api_key = (setting.yandex_maps_api_key if setting else "") or django_settings.YANDEX_MAPS_API_KEY
+    if not api_key:
+        return JsonResponse({"error": "В настройках CRM не указан ключ Яндекс.Карт."}, status=503)
+
+    params = urlencode({"apikey": api_key, "geocode": query, "lang": "ru_RU", "format": "json", "results": 1})
+    geocoder_request = Request(
+        f"https://geocode-maps.yandex.ru/v1/?{params}",
+        headers={"Referer": request.build_absolute_uri("/")},
+    )
+    try:
+        with urlopen(geocoder_request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code == 403:
+            message = "Яндекс отклонил запрос Геокодера (403). Проверьте привязку ключа и разрешённый домен."
+        elif exc.code == 429:
+            message = "Превышен лимит запросов к Геокодеру Яндекса. Попробуйте позже."
+        else:
+            message = f"Геокодер Яндекса вернул ошибку {exc.code}."
+        return JsonResponse({"error": message}, status=502)
+    except (URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"error": "Сервер CRM не смог получить ответ от Геокодера Яндекса."}, status=502)
+
+    members = payload.get("response", {}).get("GeoObjectCollection", {}).get("featureMember", [])
+    if not members:
+        return JsonResponse({"error": "Адрес не найден. Уточните адрес или добавьте город."}, status=404)
+
+    geo_object = members[0].get("GeoObject", {})
+    position = geo_object.get("Point", {}).get("pos", "").split()
+    if len(position) != 2:
+        return JsonResponse({"error": "Яндекс не вернул координаты для найденного адреса."}, status=502)
+
+    metadata = geo_object.get("metaDataProperty", {}).get("GeocoderMetaData", {})
+    return JsonResponse({
+        "latitude": float(position[1]),
+        "longitude": float(position[0]),
+        "address": metadata.get("text") or geo_object.get("name") or query,
+    })
 
 
 @registry_access
