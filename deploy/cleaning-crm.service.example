@@ -1,5 +1,5 @@
 [Unit]
-Description=CRM расписания уборщиков
+Description=CRM расписания ТС
 After=network.target postgresql.service
 
 [Service]

@@ -141,9 +141,9 @@ def cleaner_form(request, pk=None):
     form = CleanerForm(request.POST or None, instance=instance, city_id=current_city(request).pk if current_city(request) else None)
     if form.is_valid():
         form.save()
-        messages.success(request, "Карточка уборщика сохранена.")
+        messages.success(request, "Карточка ТС сохранена.")
         return redirect("cleaner_list")
-    return render(request, "crm/form.html", {"form": form, "title": "Редактировать уборщика" if instance else "Новый уборщик"})
+    return render(request, "crm/form.html", {"form": form, "title": "Редактировать ТС" if instance else "Новый ТС"})
 
 
 @login_required
@@ -229,7 +229,7 @@ def export_report(request):
     wb = Workbook()
     detail = wb.active
     detail.title = "Назначения"
-    headers = ["Дата", "День недели", "Город", "Магазин", "Адрес", "Уборщик", "Статус", "Начало", "Окончание", "Часы", "Комментарий"]
+    headers = ["Дата", "День недели", "Город", "Магазин", "Адрес", "ТС", "Статус", "Начало", "Окончание", "Часы", "Комментарий"]
     detail.append(headers)
     totals = {}
     store_totals = {}
@@ -246,7 +246,7 @@ def export_report(request):
             totals[entry.cleaner_id]["stores"][str(entry.store)] = totals[entry.cleaner_id]["stores"].get(str(entry.store), Decimal("0")) + hours
             store_totals[(cleaner_name, str(entry.store))] = store_totals.get((cleaner_name, str(entry.store)), Decimal("0")) + hours
     summary = wb.create_sheet("Сводка")
-    summary.append(["Уборщик", "Рабочих назначений", "Всего часов", "Магазины (часы)"])
+    summary.append(["ТС", "Рабочих назначений", "Всего часов", "Магазины (часы)"])
     for _, data in sorted(totals.items(), key=lambda item: (item[1]["name"], item[0])):
         summary.append([data["name"], data["count"], float(data["hours"]), "; ".join(f"{store}: {hours:g}" for store, hours in sorted(data["stores"].items()))])
     for sheet in (detail, summary):

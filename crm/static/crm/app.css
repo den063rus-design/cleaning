@@ -10,3 +10,8 @@ body.sidebar-collapsed .sidebar{width:58px;min-width:58px;padding-left:7px;paddi
 @media(max-width:1000px){.settings-layout{grid-template-columns:1fr}}
 @media(max-width:700px){body.sidebar-collapsed .sidebar{width:auto;min-width:0}.sidebar-collapsed .brand-text,.sidebar-collapsed .nav-text{display:inline}.sidebar-collapsed .sidebar .nav-link{justify-content:flex-start}.registry-page-content{padding:12px 10px 20px}.registry-layout{grid-template-columns:1fr;min-height:0}.registry-list{min-height:0}.registry-store-options{max-height:27vh}.registry-map-card{height:60vh;min-height:360px}.registry-map-root{min-height:360px}.registry-card{padding:16px}.settings-layout{grid-template-columns:1fr}}
 .sidebar{padding-top:42px;z-index:6}.sidebar-toggle{right:9px;top:9px;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;padding:0;border:1px solid #c8d8d0;background:#f6fbf8;color:#245844;box-shadow:2px 2px 8px #173c3322;font-size:17px;line-height:1}.sidebar-collapsed .sidebar-toggle{right:9px;top:9px}
+.btn{font-size:11px;border-radius:7px;padding:7px 11px;font-weight:600;line-height:1.25}.btn-sm{font-size:10px;padding:5px 8px;border-radius:6px}
+@'@ | Add-Content -LiteralPath crm\static\crm\app.css
+@'
+.page-intro .btn{padding:7px 11px}
+@media(max-width:700px){.page-intro .btn{font-size:10px;padding:6px 9px}}

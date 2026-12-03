@@ -225,7 +225,7 @@ def add_link(request, pk):
             form.add_error(None, exc)
         except IntegrityError:
             form.add_error(None, "Такая привязка уже существует. Обновите карточку магазина.")
-    return render(request, "crm/form.html", {"form": form, "title": "Назначить сотрудника", "help_text": "Выберите уборщика, который уже добавлен в разделе «Уборщики»."})
+    return render(request, "crm/form.html", {"form": form, "title": "Назначить сотрудника", "help_text": "Выберите сотрудника из раздела «ТС»."})
 
 
 @registry_access

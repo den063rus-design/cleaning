@@ -35,7 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const storeId = storeSelect.value;
       const currentRequest = ++requestNumber;
       cleanerSelect.replaceChildren(new Option(
-        storeId ? "Загружаем уборщиков…" : "Сначала выберите магазин", ""
+        storeId ? "Загружаем ТС…" : "Сначала выберите магазин", ""
       ));
       cleanerSelect.disabled = true;
       if (!storeId) return;
@@ -44,10 +44,10 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Не удалось загрузить список уборщиков.");
+        if (!response.ok) throw new Error(data.error || "Не удалось загрузить список ТС.");
         if (currentRequest !== requestNumber) return;
         cleanerSelect.replaceChildren(new Option(
-          data.cleaners.length ? "Выберите уборщика" : "К магазину не привязаны активные уборщики", ""
+          data.cleaners.length ? "Выберите ТС" : "К магазину не привязаны активные ТС", ""
         ));
         data.cleaners.forEach((cleaner) => cleanerSelect.add(new Option(cleaner.name, cleaner.id)));
         cleanerSelect.disabled = data.cleaners.length === 0;
@@ -55,7 +55,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (currentRequest !== requestNumber) return;
         cleanerSelect.replaceChildren(new Option("Не удалось загрузить список. Попробуйте ещё раз.", ""));
         cleanerSelect.disabled = true;
-        console.error("Не удалось загрузить уборщиков магазина", error);
+        console.error("Не удалось загрузить ТС магазина", error);
       }
     });
   });

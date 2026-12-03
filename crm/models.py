@@ -59,13 +59,13 @@ class Cleaner(models.Model):
     phone = models.CharField("Телефон", max_length=40, blank=True)
     note = models.TextField("Примечание", blank=True)
     status = models.CharField("Статус", max_length=12, choices=Status.choices, default=Status.ACTIVE)
-    is_cleaner = models.BooleanField("Доступен в календаре уборщиков", default=True)
+    is_cleaner = models.BooleanField("Доступен в расписании ТС", default=True)
     stores = models.ManyToManyField(Store, through="CleanerStore", related_name="cleaners", blank=True, verbose_name="Магазины")
 
     class Meta:
         ordering = ["display_name"]
-        verbose_name = "уборщик"
-        verbose_name_plural = "уборщики"
+        verbose_name = "ТС"
+        verbose_name_plural = "ТС"
 
     def __str__(self):
         return self.display_name
@@ -102,8 +102,8 @@ class CleanerStore(models.Model):
     class Meta:
         ordering = ["store__city__name", "store__name"]
         constraints = [models.UniqueConstraint(fields=["cleaner", "store", "role"], name="unique_person_store_role")]
-        verbose_name = "привязка уборщика к магазину"
-        verbose_name_plural = "привязки уборщиков к магазинам"
+        verbose_name = "привязка ТС к магазину"
+        verbose_name_plural = "привязки ТС к магазинам"
 
     def clean(self):
         if self.start_date and self.end_date and self.end_date < self.start_date:
@@ -144,7 +144,7 @@ class ScheduleEntry(models.Model):
 
     date = models.DateField("Дата")
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="schedule_entries", verbose_name="Магазин")
-    cleaner = models.ForeignKey(Cleaner, on_delete=models.PROTECT, related_name="schedule_entries", verbose_name="Уборщик")
+    cleaner = models.ForeignKey(Cleaner, on_delete=models.PROTECT, related_name="schedule_entries", verbose_name="ТС")
     status = models.CharField("Статус", max_length=8, choices=Status.choices, default=Status.WORK)
     start_time = models.TimeField("Начало", null=True, blank=True)
     end_time = models.TimeField("Окончание", null=True, blank=True)
@@ -172,7 +172,7 @@ class ScheduleEntry(models.Model):
                     end_time__gt=self.start_time,
                 ).exclude(pk=self.pk)
                 if overlapping.exists():
-                    errors["start_time"] = "У этого уборщика уже есть пересекающееся назначение в это время."
+                    errors["start_time"] = "У этого сотрудника уже есть пересекающееся назначение в это время."
         elif self.status == self.Status.OFF:
             self.start_time = self.end_time = None
         if errors:
