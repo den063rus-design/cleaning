@@ -145,6 +145,18 @@ def store_list(request):
     for store in stores:
         groups = []
         store_rows = links_by_store[store.pk]
+        assigned_roles = {row["link"].role for row in store_rows}
+        has_ts = CleanerStore.Role.TS in assigned_roles
+        has_janitor = CleanerStore.Role.JANITOR in assigned_roles
+        if has_ts and has_janitor:
+            store.staff_presence = "green"
+            store.staff_presence_label = "Назначены ТС и дворник"
+        elif has_ts or has_janitor:
+            store.staff_presence = "yellow"
+            store.staff_presence_label = "Назначен только ТС" if has_ts else "Назначен только дворник"
+        else:
+            store.staff_presence = "red"
+            store.staff_presence_label = "Не назначены ТС и дворник"
         for value, label in CleanerStore.Role.choices:
             group_rows = [row for row in store_rows if row["link"].role == value]
             required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
