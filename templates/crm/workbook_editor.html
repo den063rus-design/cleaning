@@ -1,29 +1,20 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Таблица Excel · Чистый график{% endblock %}{% block page_heading %}Таблица Excel{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/workbook.css' %}?v=20261204-3">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/workbook.css' %}?v=20261204-4">{% endblock %}
 {% block content %}
 <div class="workbook-page" id="online-workbook" data-cell-url-template="{% url 'workbook_cell_update' 0 %}" data-download-url-template="{% url 'workbook_download' 0 %}">
-  <div class="page-intro workbook-intro"><div><div class="eyebrow">РАБОЧАЯ КНИГА</div><h1>Excel</h1><p>Две исходные книги связаны с магазинами и сотрудниками CRM. Ячейки сохраняются автоматически.</p></div><div class="workbook-save-status" data-workbook-status role="status" aria-live="polite">Выберите город</div></div>
+  <div class="page-intro workbook-intro"><div><div class="eyebrow">РАБОЧАЯ КНИГА</div><h1>Excel</h1><p>Две исходные книги связаны с магазинами и сотрудниками CRM. Ячейки сохраняются автоматически.</p><a class="btn btn-outline-primary btn-sm" href="{% url 'settings' %}">Загрузка книг — в настройках</a></div><div class="workbook-save-status" data-workbook-status role="status" aria-live="polite">Выберите город</div></div>
   {% if not cities %}<div class="card workbook-empty">В CRM нет активных городов Томск и Кемерово.</div>{% else %}
   <nav class="workbook-city-tabs" role="tablist" aria-label="Городская книга Excel">
     {% for item in city_items %}<button class="workbook-city-tab{% if selected_city_id == item.city.pk %} active{% endif %}" id="workbook-tab-{{ item.city.pk }}" type="button" role="tab" aria-selected="{% if selected_city_id == item.city.pk %}true{% else %}false{% endif %}" aria-controls="workbook-city-panel" data-workbook-city="{{ item.city.pk }}" data-url="{% url 'workbook_city_data' item.city.pk %}" data-has-book="{% if item.book %}true{% else %}false{% endif %}">{{ item.city.name }}</button>{% endfor %}
   </nav>
   <section class="card workbook-shell" id="workbook-city-panel" role="tabpanel" aria-labelledby="workbook-tab-{{ selected_city_id }}">
     <div class="workbook-toolbar"><div><strong data-workbook-title>Загружаем книгу…</strong><span data-workbook-updated></span></div><div class="workbook-toolbar-actions"><span class="workbook-autosave-hint">Правки сохраняются автоматически</span><a class="btn btn-outline-primary btn-sm" data-workbook-download href="#" hidden>Скачать .xlsx</a></div></div>
-    <div class="workbook-upload-area" data-workbook-upload-area>
-      <p class="workbook-upload-note">При загрузке значения книги обновят совпавшие записи CRM, а отсутствующие магазины и сотрудники будут добавлены. После подключения правки таблицы и карточек синхронизируются в обе стороны.</p>
-      {% for item in city_items %}<form class="workbook-upload-form{% if selected_city_id != item.city.pk %} d-none{% endif %}" action="{% url 'workbook_upload' %}" method="post" enctype="multipart/form-data" data-workbook-upload="{{ item.city.pk }}">
-        {% csrf_token %}<input type="hidden" name="city" value="{{ item.city.pk }}">
-        <label for="workbook-file-{{ item.city.pk }}">{% if item.book %}Заменить исходную книгу «{{ item.city.name }}»{% else %}Подключить исходную книгу «{{ item.city.name }}»{% endif %}</label>
-        <div class="workbook-upload-controls"><input id="workbook-file-{{ item.city.pk }}" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required><button class="btn btn-outline-primary btn-sm" type="submit">Загрузить книгу</button></div>
-      </form>{% endfor %}
-    </div>
-    {% if upload_form.errors %}<div class="alert alert-danger workbook-form-errors">{{ upload_form.errors }}</div>{% endif %}
-    <div class="workbook-empty" data-workbook-empty hidden>Для выбранного города книга ещё не загружена. Подключите оригинальный файл .xlsx. Загрузка свяжет строки с уже существующими магазинами и сотрудниками.</div>
+    <div class="workbook-empty" data-workbook-empty hidden><span data-workbook-empty-message></span> <a href="{% url 'settings' %}">Перейти в настройки</a></div>
     <div class="workbook-grid-viewport" data-workbook-viewport hidden><table class="workbook-grid" data-workbook-grid aria-label="Редактируемая таблица Excel"><colgroup data-workbook-columns></colgroup><tbody data-workbook-rows></tbody></table></div>
   </section>
   {% endif %}
   <form id="workbook-csrf" hidden>{% csrf_token %}</form>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/workbook.js' %}?v=20261204-3"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'crm/workbook.js' %}?v=20261204-4"></script>{% endblock %}

@@ -4,7 +4,7 @@ from . import registry_views, views, workbook_views
 
 urlpatterns = [
     path("excel/", workbook_views.editor, name="workbook_editor"),
-    path("excel/upload/", workbook_views.upload, name="workbook_upload"),
+    path("excel/settings-upload/", workbook_views.settings_upload, name="workbook_settings_upload"),
     path("excel/data/<int:city_id>/", workbook_views.city_data, name="workbook_city_data"),
     path("excel/download/<int:pk>/", workbook_views.download, name="workbook_download"),
     path("excel/<int:pk>/cell/", workbook_views.update_cell, name="workbook_cell_update"),

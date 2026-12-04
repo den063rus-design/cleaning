@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ElementTree
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
@@ -65,13 +65,30 @@ def _theme_colors(workbook):
     scheme = root.find(".//a:clrScheme", namespace)
     if scheme is None:
         return []
-    colors = []
+    theme_order = {
+        "lt1": 0,
+        "dk1": 1,
+        "lt2": 2,
+        "dk2": 3,
+        "accent1": 4,
+        "accent2": 5,
+        "accent3": 6,
+        "accent4": 7,
+        "accent5": 8,
+        "accent6": 9,
+        "hlink": 10,
+        "folHlink": 11,
+    }
+    colors = [None] * len(theme_order)
     for entry in list(scheme):
+        index = theme_order.get(entry.tag.rsplit("}", 1)[-1])
+        if index is None:
+            continue
         value = next(iter(entry), None)
         if value is None:
-            colors.append(None)
+            colors[index] = None
         else:
-            colors.append(value.attrib.get("lastClr") or value.attrib.get("val"))
+            colors[index] = value.attrib.get("lastClr") or value.attrib.get("val")
     return colors
 
 
@@ -266,6 +283,11 @@ def _split_staff_note(note):
 def _write_store_row(source, sheet):
     row = source.row_number
     store = source.store
+    if store.status != Store.Status.ACTIVE:
+        for column in range(1, 9):
+            sheet.cell(row, column).value = None
+        _save_source_snapshot(source, sheet, row)
+        return
     old = source.snapshot if isinstance(source.snapshot, list) and len(source.snapshot) >= 8 else None
     current_note = _store_note_from_row(sheet, row)
     previous_note = "\n".join(part for part in ((old[4] or "").strip(), (old[7] or "").strip()) if part) if old else None
@@ -361,13 +383,27 @@ def bind_workbook(city, content, original_name):
     parsed = parse_workbook(content, city.name)
     workbook = _open_workbook(content)
     try:
+        previous_book = RegistryWorkbook.objects.select_for_update().filter(city=city).first()
+        previous_sheet = previous_book.sheet_name if previous_book else ""
+        previous_sources = list(RegistrySource.objects.select_related("store", "link", "link__cleaner").filter(
+            store__city=city,
+            sheet_name=previous_sheet,
+            row_number__isnull=False,
+        )) if previous_book else []
+        previous_link_rows = {
+            (item.sheet_name, item.row_number): item
+            for item in previous_sources if item.link_id
+        }
         source_lookup = {item.key: item for item in RegistrySource.objects.select_related("store", "link", "link__cleaner").filter(store__city=city)}
         RegistrySource.objects.filter(store__city=city, row_number__isnull=False).update(sheet_name="", row_number=None)
+        current_store_ids = set()
+        current_link_ids = set()
         for group in parsed["stores"]:
             source = source_lookup.get(group["key"])
             store = source.store if source else _store_match(city, group, allow_missing=True)
             if store is None:
                 store = Store(city=city)
+            store.status = Store.Status.ACTIVE
             store.name = group["name"]
             store.address = group["address"]
             store.source_number = group["number"]
@@ -378,14 +414,23 @@ def bind_workbook(city, content, original_name):
             store.full_clean()
             store.save()
             apply_known_coordinates(store)
+            current_store_ids.add(store.pk)
             source, _ = RegistrySource.objects.update_or_create(
                 key=group["key"],
                 defaults={"store": store, "link": None, "sheet_name": group["sheet"],
                           "row_number": group["row"], "snapshot": _snapshot(group["raw"])},
             )
             for person in group["people"]:
-                link_source = source_lookup.get(person["key"])
-                link = link_source.link if link_source and link_source.link_id else _link_match(store, person, allow_missing=True)
+                link_source = source_lookup.get(person["key"]) or previous_link_rows.get((person["sheet"], person["row"]))
+                try:
+                    link = _link_match(store, person, allow_missing=True)
+                except ValidationError:
+                    if link_source and link_source.link_id:
+                        link = None
+                    else:
+                        raise
+                if link is None and link_source and link_source.link_id:
+                    link = link_source.link
                 if link is None:
                     link = CleanerStore(store=store, role=person["role"])
                 if link.store_id and link.store_id != store.pk:
@@ -411,11 +456,42 @@ def bind_workbook(city, content, original_name):
                     link.cleaner.save(update_fields=["is_cleaner"])
                 if person["role"] == CleanerStore.Role.JANITOR:
                     Store.objects.filter(pk=store.pk).update(needs_janitor=True)
+                current_link_ids.add(link.pk)
                 RegistrySource.objects.update_or_create(
                     key=person["key"],
                     defaults={"store": store, "link": link, "sheet_name": person["sheet"],
                               "row_number": person["row"], "snapshot": _snapshot(person["raw"])},
                 )
+
+        if previous_book:
+            old_store_ids = {item.store_id for item in previous_sources if not item.link_id}
+            old_link_ids = {item.link_id for item in previous_sources if item.link_id}
+            removed_link_ids = old_link_ids - current_link_ids
+            removed_store_ids = old_store_ids - current_store_ids
+            affected_cleaner_ids = set(CleanerStore.objects.filter(
+                pk__in=removed_link_ids,
+                is_active=True,
+                cleaner__isnull=False,
+            ).values_list("cleaner_id", flat=True))
+            CleanerStore.objects.filter(pk__in=removed_link_ids, is_active=True).update(
+                is_active=False,
+                end_date=timezone.localdate(),
+            )
+            Store.objects.filter(pk__in=removed_store_ids, status=Store.Status.ACTIVE).update(status=Store.Status.ARCHIVED)
+            if removed_store_ids:
+                affected_cleaner_ids.update(CleanerStore.objects.filter(
+                    store_id__in=removed_store_ids,
+                    is_active=True,
+                    cleaner__isnull=False,
+                ).values_list("cleaner_id", flat=True))
+                CleanerStore.objects.filter(store_id__in=removed_store_ids, is_active=True).update(
+                    is_active=False,
+                    end_date=timezone.localdate(),
+                )
+            for cleaner in Cleaner.objects.filter(pk__in=affected_cleaner_ids, status=Cleaner.Status.ACTIVE):
+                if not cleaner.store_links.filter(is_active=True, store__status=Store.Status.ACTIVE).exists():
+                    cleaner.status = Cleaner.Status.ARCHIVED
+                    cleaner.save(update_fields=["status"])
 
         sheet_name = workbook.active.title
         record, _ = RegistryWorkbook.objects.select_for_update().get_or_create(city=city, defaults={
@@ -535,6 +611,7 @@ def _bind_new_row(registry_workbook, sheet, row_number):
         store = _store_match(registry_workbook.city, group, allow_missing=True)
         if store is None:
             store = Store(city=registry_workbook.city)
+        store.status = Store.Status.ACTIVE
         store.source_number = normalized_label
         store.name = name
         store.address = values[3]
@@ -584,6 +661,7 @@ def _new_or_existing_cleaner(link, name, phone, role):
 
 def _sync_store_from_cell(source, sheet, column):
     store = source.store
+    store.status = Store.Status.ACTIVE
     value = text(sheet.cell(source.row_number, column).value)
     field = STORE_COLUMNS.get(column)
     if field in {"source_number", "name", "address", "cleaning_mode", "source_fot"}:
@@ -690,14 +768,19 @@ def sync_cities_to_workbooks(city_ids):
         workbook = _open_workbook(registry_workbook.content)
         try:
             _sync_book_rows(registry_workbook, workbook)
-            for store in Store.objects.filter(city=registry_workbook.city).order_by("pk"):
+            for store in Store.objects.filter(
+                city=registry_workbook.city,
+                status=Store.Status.ACTIVE,
+            ).order_by("pk"):
                 store_source = RegistrySource.objects.filter(
                     store=store, link__isnull=True, sheet_name=registry_workbook.sheet_name,
                     row_number__isnull=False,
                 ).first()
                 if not store_source:
                     store_source = _add_store_row(registry_workbook, workbook, store)
-                links = CleanerStore.objects.filter(store=store, is_active=True).order_by("role", "pk")
+                links = CleanerStore.objects.filter(store=store, is_active=True).filter(
+                    Q(cleaner__isnull=True) | Q(cleaner__status=Cleaner.Status.ACTIVE)
+                ).order_by("role", "pk")
                 for link in links:
                     if not RegistrySource.objects.filter(
                         link=link, sheet_name=registry_workbook.sheet_name, row_number__isnull=False,

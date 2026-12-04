@@ -16,7 +16,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .forms import AppSettingForm, CleanerForm, ScheduleForm, StoreForm
-from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Store
+from .models import AppSetting, Cleaner, CleanerStore, City, RegistryWorkbook, ScheduleEntry, Store
 from .workbook_sync import sync_cities_to_workbooks, sync_object_to_workbooks
 
 RU_DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
@@ -288,7 +288,16 @@ def settings_view(request):
         form.save()
         messages.success(request, "Настройки сохранены.")
         return redirect("settings")
-    return render(request, "crm/settings.html", {"form": form, "title": "Настройки приложения", "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса.", "registry_export_cities": City.objects.filter(is_active=True, name__in=("Кемерово", "Томск")).order_by("name")})
+    cities = list(City.objects.filter(is_active=True, name__in=("Кемерово", "Томск")))
+    cities.sort(key=lambda city: {"Томск": 0, "Кемерово": 1}.get(city.name, 99))
+    workbooks = {book.city_id: book for book in RegistryWorkbook.objects.filter(city__in=cities)}
+    return render(request, "crm/settings.html", {
+        "form": form,
+        "title": "Настройки приложения",
+        "help_text": "Ключ передаётся браузеру для загрузки Яндекс.Карт. Ограничьте его по HTTP Referer в кабинете Яндекса.",
+        "registry_export_cities": cities,
+        "workbook_uploads": [{"city": city, "book": workbooks.get(city.pk)} for city in cities],
+    })
 
 
 @login_required

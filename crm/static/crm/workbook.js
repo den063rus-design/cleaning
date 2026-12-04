@@ -7,11 +7,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const rows = root.querySelector("[data-workbook-rows]");
   const viewport = root.querySelector("[data-workbook-viewport]");
   const empty = root.querySelector("[data-workbook-empty]");
+  const emptyMessage = root.querySelector("[data-workbook-empty-message]");
   const status = root.querySelector("[data-workbook-status]");
   const title = root.querySelector("[data-workbook-title]");
   const updated = root.querySelector("[data-workbook-updated]");
   const downloadLink = root.querySelector("[data-workbook-download]");
-  const uploadForms = [...root.querySelectorAll("[data-workbook-upload]")];
   const csrf = root.querySelector("#workbook-csrf input[name=csrfmiddlewaretoken]")?.value;
   const cellUrlTemplate = root.dataset.cellUrlTemplate;
   let activeCity = null;
@@ -163,7 +163,6 @@ document.addEventListener("DOMContentLoaded", () => {
       item.classList.toggle("active", active);
       item.setAttribute("aria-selected", String(active));
     });
-    uploadForms.forEach((form) => { form.classList.toggle("d-none", form.dataset.workbookUpload !== activeCity); });
     const url = new URL(window.location.href);
     url.searchParams.set("city", activeCity);
     window.history.replaceState(null, "", url);
@@ -175,7 +174,7 @@ document.addEventListener("DOMContentLoaded", () => {
       currentBook = null;
       downloadLink.hidden = true;
       empty.hidden = false;
-      empty.textContent = `Книга «${tab.textContent.trim()}» ещё не подключена. Загрузите исходный Excel ниже: существующие записи обновятся, отсутствующие магазины и сотрудники добавятся.`;
+      emptyMessage.textContent = `Книга «${tab.textContent.trim()}» ещё не загружена. Загрузите её в настройках; совпавшие записи CRM обновятся, отсутствующие добавятся.`;
       title.textContent = "Книга не загружена";
       showStatus("Ожидается исходный файл", "notice");
       return;
@@ -193,7 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
       currentBook = null;
       downloadLink.hidden = true;
       empty.hidden = false;
-      empty.textContent = error.message || "Не удалось загрузить книгу. Обновите страницу и повторите попытку.";
+      emptyMessage.textContent = error.message || "Не удалось загрузить книгу. Обновите страницу и повторите попытку.";
       title.textContent = "Не удалось открыть книгу";
       showStatus("Ошибка загрузки", "error");
     }
@@ -204,20 +203,6 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
     if (await flushPending()) window.location.assign(downloadLink.href);
   });
-  uploadForms.forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      const input = form.querySelector('input[type="file"]');
-      if (!input.files.length) {
-        event.preventDefault();
-        showStatus("Сначала выберите файл Excel.", "error");
-        return;
-      }
-      const button = form.querySelector("button[type=submit]");
-      button.disabled = true;
-      button.textContent = "Загружаем…";
-    });
-  });
-
   const initial = tabs.find((tab) => tab.classList.contains("active")) || tabs[0];
   if (initial) chooseCity(initial);
 });

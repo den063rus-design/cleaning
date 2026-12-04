@@ -10,6 +10,26 @@
       <div class="form-actions"><button type="submit" class="btn btn-primary">Сохранить настройки</button></div>
     </form>
   </div>
-  <div class="card form-card settings-import-card"><h2 class="settings-heading">Реестр магазинов и сотрудников</h2><p>Загрузите исходные таблицы Кемерово и Томска. Перед записью CRM покажет предварительный просмотр и запросит подтверждение.</p><a class="btn btn-outline-primary" href="{% url 'registry_import' %}">Импортировать из Excel</a><hr><p>Скачайте обновлённую книгу в формате исходного реестра. В неё попадут текущие магазины, сотрудники и привязки; архивные записи будут помечены в дополнительном столбце.</p><div class="form-actions">{% for export_city in registry_export_cities %}<a class="btn btn-outline-primary" href="{% url 'registry_export' export_city.pk %}">Скачать Excel · {{ export_city.name }}</a>{% empty %}<span class="form-text">Активные города не найдены.</span>{% endfor %}</div></div>
+  <div class="card form-card settings-import-card">
+    <h2 class="settings-heading">Исходные книги Excel</h2>
+    <p>Загружайте и заменяйте книги только здесь. Данные из таблицы синхронизируются с магазинами и сотрудниками CRM.</p>
+    <div class="settings-workbook-list">
+      {% for item in workbook_uploads %}
+      <section class="settings-workbook-row">
+        <div><h3>{{ item.city.name }}</h3>{% if item.book %}<p>Сохранена книга «{{ item.book.original_name }}» · {{ item.book.updated_at|date:"d.m.Y H:i" }}</p>{% else %}<p>Книга ещё не загружена.</p>{% endif %}</div>
+        <form method="post" action="{% url 'workbook_settings_upload' %}" enctype="multipart/form-data">
+          {% csrf_token %}<input type="hidden" name="city" value="{{ item.city.pk }}">
+          <label class="visually-hidden" for="workbook-file-{{ item.city.pk }}">Файл Excel для города {{ item.city.name }}</label>
+          <div class="settings-workbook-controls"><input class="form-control form-control-sm" id="workbook-file-{{ item.city.pk }}" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required><button class="btn btn-outline-primary btn-sm" type="submit">{% if item.book %}Заменить книгу{% else %}Загрузить книгу{% endif %}</button></div>
+        </form>
+      </section>
+      {% endfor %}
+    </div>
+    <p class="form-text">Повторная загрузка заменяет сохранённую книгу этого города. Новые строки добавятся в CRM, удалённые магазины и сотрудники будут архивированы или отвязаны; история назначений останется.</p>
+    <hr>
+    <h2 class="settings-heading">Скачать книги</h2>
+    <p>Сформировать Excel-файл по текущим данным CRM.</p>
+    <div class="form-actions">{% for export_city in registry_export_cities %}<a class="btn btn-outline-primary" href="{% url 'registry_export' export_city.pk %}">Скачать Excel · {{ export_city.name }}</a>{% empty %}<span class="form-text">Активные города не найдены.</span>{% endfor %}</div>
+  </div>
 </div>
 {% endblock %}

@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +17,7 @@ from .workbook_sync import StaleWorkbookError, bind_workbook, build_workbook_pay
 CITY_ORDER = {"Томск": 0, "Кемерово": 1}
 
 
-def _editor_context(request, form=None, selected_city_id=None):
+def _editor_context(request, selected_city_id=None):
     cities = list(City.objects.filter(name__in=LOCATIONS, is_active=True))
     cities.sort(key=lambda city: CITY_ORDER.get(city.name, 99))
     books = {book.city_id: book for book in RegistryWorkbook.objects.filter(city__in=cities)}
@@ -30,7 +31,6 @@ def _editor_context(request, form=None, selected_city_id=None):
         "books_by_city": books,
         "city_items": [{"city": city, "book": books.get(city.pk)} for city in cities],
         "selected_city_id": selected_city_id,
-        "upload_form": form or RegistryWorkbookUploadForm(),
     }
 
 
@@ -49,22 +49,24 @@ def city_data(request, city_id):
         return JsonResponse({"error": " ".join(error.messages)}, status=422)
 
 
-@registry_access
+@login_required
+@user_passes_test(lambda user: user.is_superuser)
 @require_POST
-def upload(request):
+def settings_upload(request):
     form = RegistryWorkbookUploadForm(request.POST, request.FILES)
-    selected_city_id = request.POST.get("city", "")
     if not form.is_valid():
-        return render(request, "crm/workbook_editor.html", _editor_context(request, form, int(selected_city_id) if selected_city_id.isdigit() else None))
+        errors = [str(error) for field_errors in form.errors.values() for error in field_errors]
+        messages.error(request, "Не удалось загрузить книгу: " + " ".join(errors))
+        return redirect("settings")
     city = form.cleaned_data["city"]
     uploaded = form.cleaned_data["file"]
     content = uploaded.read()
     try:
-        workbook = bind_workbook(city, content, uploaded.name)
+        bind_workbook(city, content, uploaded.name)
     except (ValidationError, ValueError) as error:
         message = " ".join(error.messages) if isinstance(error, ValidationError) else str(error)
-        form.add_error(None, message)
-        return render(request, "crm/workbook_editor.html", _editor_context(request, form, city.pk))
+        messages.error(request, f"Книга «{city.name}» не загружена: {message}")
+        return redirect("settings")
     messages.success(request, f"Книга «{city.name}» подключена. Данные синхронизированы с CRM, оформление исходного листа сохранено.")
     return redirect(f"{reverse('workbook_editor')}?city={city.pk}")
 
