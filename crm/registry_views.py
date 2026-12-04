@@ -18,7 +18,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .import_parser import parse_workbook
-from .known_coordinates import apply_known_coordinates
+from .known_coordinates import coordinates_for
 from .models import AppSetting, Cleaner, CleanerStore, City, RegistryImport, Store
 from .registry_forms import RegistryLinkForm, RegistryUploadForm
 from .registry_import import apply_import, build_preview
@@ -59,6 +59,25 @@ def cells(obj, kind, names):
     return result
 
 
+def registry_map_points(stores):
+    points = []
+    for item in stores:
+        if item.latitude is None and item.longitude is None:
+            coordinates = coordinates_for(item.city.name, item.source_number, item.name)
+            if coordinates:
+                item.latitude, item.longitude = coordinates
+        points.append({
+            "id": item.pk,
+            "name": item.name or "Магазин",
+            "address": item.address,
+            "city": item.city.name,
+            "city_id": item.city_id,
+            "lat": float(item.latitude) if item.latitude is not None else None,
+            "lon": float(item.longitude) if item.longitude is not None else None,
+        })
+    return points
+
+
 @registry_access
 def registry(request):
     city = current_city(request)
@@ -71,11 +90,11 @@ def registry(request):
     map_store = get_object_or_404(Store.objects.select_related("city"), pk=map_store_id, city=city, status=Store.Status.ACTIVE) if map_store_id.isdigit() else None
     selected = request.GET.get("store", "")
     store = get_object_or_404(Store.objects.select_related("city"), pk=selected, city=city, status=Store.Status.ACTIVE) if selected.isdigit() else None
-    if store:
-        apply_known_coordinates(store)
+    if store and store.latitude is None and store.longitude is None:
+        coordinates = coordinates_for(store.city.name, store.source_number, store.name)
+        if coordinates:
+            store.latitude, store.longitude = coordinates
     store_rows = list(stores)
-    for item in store_rows:
-        apply_known_coordinates(item)
     rows, missing_roles, role_groups = [], [], []
     if store:
         role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
@@ -97,11 +116,7 @@ def registry(request):
                 role_groups.append({"value": value, "label": label, "rows": group_rows})
                 if not group_rows:
                     missing_roles.append(label)
-    points = [{"id": item.pk, "name": item.name or "Магазин", "address": item.address,
-               "city": item.city.name, "city_id": item.city_id,
-               "lat": float(item.latitude) if item.latitude is not None else None,
-               "lon": float(item.longitude) if item.longitude is not None else None} for item in store_rows
-              if map_store is None or item.pk == map_store.pk]
+    points = registry_map_points(store_rows)
     setting = AppSetting.objects.filter(pk=1).first()
     api_key = (setting.yandex_maps_api_key if setting else "") or django_settings.YANDEX_MAPS_API_KEY
     center = [56.4846, 84.9476] if city and city.name == "Томск" else [55.3547, 86.0873]
@@ -113,6 +128,26 @@ def registry(request):
                   "store_cells": cells(store, "store", EDITABLE["store"][1]) if store else [], "rows": rows,
                   "role_groups": role_groups, "missing_roles": missing_roles, "points": points,
                   "api_key": api_key, "map_center": center})
+
+
+@registry_access
+@require_GET
+def map_data(request):
+    city = current_city(request)
+    if city is None:
+        city = City.objects.filter(is_active=True).order_by("name").first()
+        if city:
+            request.session["city_id"] = str(city.pk)
+    if city is None:
+        return JsonResponse({"error": "Нет доступных городов."}, status=404)
+    stores = list(
+        Store.objects.select_related("city")
+        .filter(city=city, status=Store.Status.ACTIVE)
+        .order_by(Lower("name"), Lower("address"), "pk")
+    )
+    center = [56.4846, 84.9476] if city.name == "Томск" else [55.3547, 86.0873]
+    return JsonResponse({"city": {"id": city.pk, "name": city.name}, "center": center,
+                         "points": registry_map_points(stores)})
 
 
 @registry_access

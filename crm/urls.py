@@ -4,6 +4,7 @@ from . import registry_views, views
 
 urlpatterns = [
     path("registry/geocode/", registry_views.geocode_address, name="registry_geocode"),
+    path("registry/map-data/", registry_views.map_data, name="registry_map_data"),
     path("registry/", registry_views.registry, name="registry"),
     path("registry/import/", registry_views.import_upload, name="registry_import"),
     path("registry/import/<uuid:pk>/", registry_views.import_preview, name="registry_import_preview"),
@@ -19,6 +20,7 @@ urlpatterns = [
     path("schedule/<int:pk>/delete/", views.assignment_delete, name="assignment_delete"),
     path("stores/", views.store_list, name="store_list"),
     path("stores/add/", views.store_form, name="store_add"),
+    path("stores/<int:pk>/staff/", views.store_staff_detail, name="store_staff_detail"),
     path("stores/<int:pk>/edit/", views.store_form, name="store_edit"),
     path("cleaners/", views.cleaner_list, name="cleaner_list"),
     path("cleaners/add/", views.cleaner_form, name="cleaner_add"),

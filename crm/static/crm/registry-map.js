@@ -7,8 +7,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const searchInput = document.querySelector("#registry-map-search-input");
   const searchStatus = document.querySelector("#registry-map-search-status");
   const searchButton = searchForm?.querySelector("button[type=submit]");
-  const points = JSON.parse(document.querySelector("#registry-map-points")?.textContent || "[]");
-  const centers = (root.dataset.center || "55.3547,86.0873").split(",").map(Number);
+  let points = root._mapPoints || JSON.parse(document.querySelector("#registry-map-points")?.textContent || "[]");
+  let centers = (root.dataset.center || "55.3547,86.0873").split(",").map(Number);
   if (searchButton) searchButton.disabled = true;
   searchForm?.addEventListener("submit", (event) => event.preventDefault());
   error.textContent = "Загружаем карту…";
@@ -18,27 +18,77 @@ document.addEventListener("DOMContentLoaded", async () => {
     const ymaps = await window.loadCrmMaps(root.dataset.apiKey);
     const map = new ymaps.Map(root, { center: centers, zoom: 10, controls: ["zoomControl", "fullscreenControl"] });
     if (searchButton) searchButton.disabled = false;
-    const mappedIds = new Set();
-    const openStore = (point) => {
-      const params = new URLSearchParams({ city: String(point.city_id), store: String(point.id), map_store: String(point.id) });
-      window.location.href = `/registry/?${params}`;
-    };
+    const markers = new Map();
     const hasCoordinates = (point) => point.lat !== null && point.lat !== "" && point.lon !== null && point.lon !== ""
       && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon));
-
-    points.filter(hasCoordinates).forEach((point) => {
-      const marker = new ymaps.Placemark([Number(point.lat), Number(point.lon)], {
-        hintContent: point.name,
-        balloonContentHeader: point.name,
-        balloonContentBody: point.address || "Адрес не указан",
-      }, { preset: "islands#greenDotIcon" });
-      marker.events.add("click", () => openStore(point));
-      map.geoObjects.add(marker);
-      mappedIds.add(String(point.id));
-    });
+    const clearMarkers = () => {
+      markers.forEach((marker) => map.geoObjects.remove(marker));
+      markers.clear();
+    };
+    const updateSummary = (visiblePoints, selectedStoreId) => {
+      if (!summary) return;
+      if (selectedStoreId) {
+        const selected = points.find((point) => String(point.id) === String(selectedStoreId));
+        summary.textContent = selected && hasCoordinates(selected)
+          ? "На карте показан только выбранный магазин."
+          : "У выбранного магазина не задана гео-точка.";
+        return;
+      }
+      const missing = points.length - visiblePoints.length;
+      summary.textContent = missing
+        ? `Точек на карте: ${visiblePoints.length} из ${points.length}. Для ${missing} магазинов гео-точка не задана.`
+        : `На карте отмечены все магазины: ${visiblePoints.length}.`;
+    };
+    const renderPoints = async (selectedStoreId = "") => {
+      clearMarkers();
+      const visiblePoints = points.filter((point) => !selectedStoreId || String(point.id) === String(selectedStoreId));
+      visiblePoints.filter(hasCoordinates).forEach((point) => {
+        const marker = new ymaps.Placemark([Number(point.lat), Number(point.lon)], {
+          hintContent: point.name,
+          balloonContentHeader: point.name,
+          balloonContentBody: point.address || "Адрес не указан",
+        }, { preset: "islands#greenDotIcon" });
+        marker.events.add("click", () => {
+          const params = new URLSearchParams({ city: String(point.city_id), store: String(point.id), map_store: String(point.id) });
+          window.location.href = `/registry/?${params}`;
+        });
+        map.geoObjects.add(marker);
+        markers.set(String(point.id), marker);
+      });
+      root.dataset.selectedStore = selectedStoreId;
+      updateSummary(visiblePoints.filter(hasCoordinates), selectedStoreId);
+      const bounds = map.geoObjects.getBounds();
+      if (selectedStoreId) {
+        const point = visiblePoints.find(hasCoordinates);
+        if (point) map.setCenter([Number(point.lat), Number(point.lon)], 15);
+        else map.setCenter(centers, 10);
+      } else if (bounds) {
+        await map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48 });
+        if (map.getZoom() > 15) map.setZoom(15);
+      } else {
+        map.setCenter(centers, 10);
+      }
+    };
+    await renderPoints(root.dataset.selectedStore || "");
 
     let searchMarker = null;
     let searchInProgress = false;
+    const resetSearchMarker = () => {
+      if (searchMarker) map.geoObjects.remove(searchMarker);
+      searchMarker = null;
+      if (searchStatus) searchStatus.textContent = "";
+    };
+    window.addEventListener("registry:store-change", (event) => {
+      resetSearchMarker();
+      renderPoints(event.detail.storeId || "");
+    });
+    window.addEventListener("registry:city-change", (event) => {
+      points = event.detail.points;
+      centers = event.detail.center;
+      resetSearchMarker();
+      renderPoints("");
+    });
+
     searchForm?.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (searchInProgress) return;
@@ -85,24 +135,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     error.hidden = true;
-    if (summary && root.dataset.filteredStore === "true") {
-      summary.textContent = mappedIds.size
-        ? "На карте показан только выбранный магазин."
-        : "У выбранного магазина не задана гео-точка.";
-    } else if (summary) {
-      const missing = points.length - mappedIds.size;
-      summary.textContent = missing
-        ? `Точек на карте: ${mappedIds.size} из ${points.length}. Для ${missing} магазинов гео-точка не задана.`
-        : `На карте отмечены все магазины: ${mappedIds.size}.`;
-    }
-    const bounds = map.geoObjects.getBounds();
-    if (root.dataset.filteredStore === "true" && mappedIds.size === 1) {
-      const point = points.find(hasCoordinates);
-      if (point) map.setCenter([Number(point.lat), Number(point.lon)], 15);
-    } else if (bounds) {
-      await map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48 });
-      if (map.getZoom() > 15) map.setZoom(15);
-    }
   } catch (cause) {
     console.error("Не удалось открыть карту реестра:", cause);
     if (searchStatus) searchStatus.textContent = "Поиск адреса станет доступен после загрузки карты.";

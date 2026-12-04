@@ -102,52 +102,21 @@ def store_list(request):
         stores = stores.filter(Q(name__icontains=query) | Q(address__icontains=query))
     stores = list(stores)
     store_ids = [store.pk for store in stores]
-    role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
-    links = CleanerStore.objects.filter(
+    assigned_roles = {}
+    role_rows = CleanerStore.objects.filter(
         store_id__in=store_ids,
         is_active=True,
         cleaner__isnull=False,
         cleaner__status=Cleaner.Status.ACTIVE,
-    ).select_related("store", "cleaner")
-    links_by_store = {store_id: [] for store_id in store_ids}
-
-    def editable_cells(obj, kind, field_names):
-        result = []
-        for name in field_names:
-            field = obj._meta.get_field(name)
-            value = getattr(obj, name)
-            display = dict(field.choices).get(value, value) if field.choices else value
-            if kind == "person" and name == "display_name":
-                display = str(obj)
-            result.append({
-                "label": field.verbose_name,
-                "field": name,
-                "raw": value,
-                "display": display,
-                "input_value": display if name == "display_name" else value,
-                "choices": field.choices,
-                "multiline": field.get_internal_type() == "TextField",
-                "max_length": field.max_length,
-                "url": reverse("registry_update", args=[kind, obj.pk]),
-            })
-        return result
-
-    for link in sorted(
-        links,
-        key=lambda item: (item.store_id, role_order.get(item.role, len(role_order)), item.pk),
-    ):
-        links_by_store[link.store_id].append({
-            "link": link,
-            "person_cells": editable_cells(link.cleaner, "person", ("display_name", "phone")),
-            "link_cells": editable_cells(link, "link", ("role", "employment", "individual_schedule", "note")),
-        })
+        role__in=(CleanerStore.Role.TS, CleanerStore.Role.JANITOR),
+    ).values_list("store_id", "role")
+    for store_id, role in role_rows:
+        assigned_roles.setdefault(store_id, set()).add(role)
 
     for store in stores:
-        groups = []
-        store_rows = links_by_store[store.pk]
-        assigned_roles = {row["link"].role for row in store_rows}
-        has_ts = CleanerStore.Role.TS in assigned_roles
-        has_janitor = CleanerStore.Role.JANITOR in assigned_roles
+        roles = assigned_roles.get(store.pk, set())
+        has_ts = CleanerStore.Role.TS in roles
+        has_janitor = CleanerStore.Role.JANITOR in roles
         if has_ts and has_janitor:
             store.staff_presence = "green"
             store.staff_presence_label = "Назначены ТС и дворник"
@@ -157,13 +126,56 @@ def store_list(request):
         else:
             store.staff_presence = "red"
             store.staff_presence_label = "Не назначены ТС и дворник"
-        for value, label in CleanerStore.Role.choices:
-            group_rows = [row for row in store_rows if row["link"].role == value]
-            required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
-            if group_rows or required:
-                groups.append({"value": value, "label": label, "rows": group_rows})
-        store.staff_groups = groups
     return render(request, "crm/store_list.html", {"stores": stores, "query": query, "status_filter": status})
+
+
+def _store_staff_cells(obj, kind, field_names):
+    result = []
+    for name in field_names:
+        field = obj._meta.get_field(name)
+        value = getattr(obj, name)
+        display = dict(field.choices).get(value, value) if field.choices else value
+        if kind == "person" and name == "display_name":
+            display = str(obj)
+        result.append({
+            "label": field.verbose_name,
+            "field": name,
+            "raw": value,
+            "display": display,
+            "input_value": display if name == "display_name" else value,
+            "choices": field.choices,
+            "multiline": field.get_internal_type() == "TextField",
+            "max_length": field.max_length,
+            "url": reverse("registry_update", args=[kind, obj.pk]),
+        })
+    return result
+
+
+@login_required
+def store_staff_detail(request, pk):
+    store = get_object_or_404(Store.objects.select_related("city"), pk=pk)
+    role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
+    links = list(CleanerStore.objects.filter(
+        store=store,
+        is_active=True,
+        cleaner__isnull=False,
+        cleaner__status=Cleaner.Status.ACTIVE,
+    ).select_related("cleaner"))
+    links.sort(key=lambda item: (role_order.get(item.role, len(role_order)), item.pk))
+    rows_by_role = {role: [] for role, _ in CleanerStore.Role.choices}
+    for link in links:
+        rows_by_role[link.role].append({
+            "link": link,
+            "person_cells": _store_staff_cells(link.cleaner, "person", ("display_name", "phone")),
+            "link_cells": _store_staff_cells(link, "link", ("role", "employment", "individual_schedule", "note")),
+        })
+    staff_groups = []
+    for value, label in CleanerStore.Role.choices:
+        group_rows = rows_by_role[value]
+        required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
+        if group_rows or required:
+            staff_groups.append({"value": value, "label": label, "rows": group_rows})
+    return render(request, "crm/store_staff_details.html", {"store": store, "staff_groups": staff_groups})
 
 
 @login_required
