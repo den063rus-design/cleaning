@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Настройки · Чистый график{% endblock %}{% block page_heading %}Настройки{% endblock %}
 {% block content %}
 <div class="page-intro"><div><div class="eyebrow">АДМИНИСТРИРОВАНИЕ</div><h1>Настройки</h1><p>Параметры приложения и загрузка реестра</p></div></div>
@@ -20,7 +21,14 @@
         <form method="post" action="{% url 'workbook_settings_upload' %}" enctype="multipart/form-data">
           {% csrf_token %}<input type="hidden" name="city" value="{{ item.city.pk }}">
           <label class="visually-hidden" for="workbook-file-{{ item.city.pk }}">Файл Excel для города {{ item.city.name }}</label>
-          <div class="settings-workbook-controls"><input class="form-control form-control-sm" id="workbook-file-{{ item.city.pk }}" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required><button class="btn btn-outline-primary btn-sm" type="submit">{% if item.book %}Заменить книгу{% else %}Загрузить книгу{% endif %}</button></div>
+          <div class="settings-workbook-controls">
+            <div class="settings-file-picker" data-workbook-file-picker>
+              <input id="workbook-file-{{ item.city.pk }}" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-workbook-file required>
+              <label class="settings-file-picker-button" for="workbook-file-{{ item.city.pk }}">Выбрать файл</label>
+              <span class="settings-file-picker-name" data-workbook-file-name>Файл не выбран</span>
+            </div>
+            <button class="btn btn-outline-primary btn-sm" type="submit">{% if item.book %}Заменить книгу{% else %}Загрузить книгу{% endif %}</button>
+          </div>
         </form>
       </section>
       {% endfor %}
@@ -33,3 +41,4 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'crm/settings.js' %}?v=20261204-1"></script>{% endblock %}
