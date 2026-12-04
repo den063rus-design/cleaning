@@ -17,7 +17,7 @@
     <a class="brand" href="{% url 'home' %}"><span class="brand-icon">У</span><span class="brand-text">Чистый график<small>CRM уборки</small></span></a>
     <nav class="nav flex-column sidebar-navigation">
       <div class="nav-label">РАБОЧЕЕ</div>
-      {% if user.is_staff or user.is_superuser %}<a class="nav-link {% if 'registry' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'registry' %}" title="Реестр"><span class="nav-icon">☷</span><span class="nav-text">Реестр</span></a>{% endif %}
+      {% if user.is_staff or user.is_superuser %}<a class="nav-link {% if 'registry' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'registry' %}" title="Реестр"><span class="nav-icon">☷</span><span class="nav-text">Реестр</span></a><a class="nav-link {% if 'workbook' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'workbook_editor' %}" title="Таблица Excel"><span class="nav-icon">▦</span><span class="nav-text">Таблица Excel</span></a>{% endif %}
       <a class="nav-link {% if request.resolver_match.url_name == 'schedule' %}active{% endif %}" href="{% url 'schedule' %}" title="Расписание"><span class="nav-icon">▦</span><span class="nav-text">Расписание</span></a>
       <a class="nav-link {% if 'cleaner' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'cleaner_list' %}" title="ТС"><span class="nav-icon">♙</span><span class="nav-text">ТС</span></a>
       <a class="nav-link {% if 'store' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'store_list' %}" title="Магазины"><span class="nav-icon">▤</span><span class="nav-text">Магазины</span></a>

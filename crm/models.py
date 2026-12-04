@@ -131,11 +131,30 @@ class RegistrySource(models.Model):
     key = models.CharField("Ключ строки источника", max_length=64, unique=True)
     store = models.ForeignKey(Store, on_delete=models.PROTECT, verbose_name="Магазин")
     link = models.ForeignKey(CleanerStore, on_delete=models.PROTECT, null=True, blank=True, verbose_name="Привязка")
+    sheet_name = models.CharField("Лист книги Excel", max_length=255, blank=True)
+    row_number = models.PositiveIntegerField("Номер строки Excel", null=True, blank=True)
     snapshot = models.JSONField("Исходные значения", default=dict)
 
     class Meta:
         verbose_name = "связь со строкой Excel"
         verbose_name_plural = "связи со строками Excel"
+
+
+class RegistryWorkbook(models.Model):
+    city = models.OneToOneField(City, on_delete=models.PROTECT, related_name="registry_workbook", verbose_name="Город")
+    original_name = models.CharField("Имя исходного файла", max_length=255)
+    sheet_name = models.CharField("Активный лист", max_length=255)
+    content = models.BinaryField("Содержимое книги Excel")
+    revision = models.PositiveBigIntegerField("Версия книги", default=1)
+    updated_at = models.DateTimeField("Последнее изменение", auto_now=True)
+
+    class Meta:
+        ordering = ["city__name"]
+        verbose_name = "книга Excel реестра"
+        verbose_name_plural = "книги Excel реестра"
+
+    def __str__(self):
+        return f"{self.city}: {self.original_name}"
 
 
 class ScheduleEntry(models.Model):

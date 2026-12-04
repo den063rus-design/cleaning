@@ -1,8 +1,13 @@
 from django.urls import path
 
-from . import registry_views, views
+from . import registry_views, views, workbook_views
 
 urlpatterns = [
+    path("excel/", workbook_views.editor, name="workbook_editor"),
+    path("excel/upload/", workbook_views.upload, name="workbook_upload"),
+    path("excel/data/<int:city_id>/", workbook_views.city_data, name="workbook_city_data"),
+    path("excel/download/<int:pk>/", workbook_views.download, name="workbook_download"),
+    path("excel/<int:pk>/cell/", workbook_views.update_cell, name="workbook_cell_update"),
     path("registry/geocode/", registry_views.geocode_address, name="registry_geocode"),
     path("registry/map-data/", registry_views.map_data, name="registry_map_data"),
     path("registry/", registry_views.registry, name="registry"),

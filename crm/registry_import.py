@@ -139,7 +139,11 @@ def apply_import(batch_id, user, data):
             store.save()
             result["stores"] += 1
         apply_known_coordinates(store)
-        RegistrySource.objects.get_or_create(key=group["key"], defaults={"store": store, "snapshot": group["raw"]})
+        RegistrySource.objects.update_or_create(
+            key=group["key"],
+            defaults={"store": store, "link": None, "sheet_name": group["sheet"],
+                      "row_number": group["row"], "snapshot": group["raw"]},
+        )
         for person in group["people"]:
             action = selected[person["field"]]
             if action == "skip":
@@ -151,6 +155,11 @@ def apply_import(batch_id, user, data):
                 previous = RegistrySource.objects.get(key=person["key"])
                 if previous.link_id:
                     resolved[person["key"]] = previous.link.cleaner
+                previous.store = store
+                previous.sheet_name = person["sheet"]
+                previous.row_number = person["row"]
+                previous.snapshot = person["raw"]
+                previous.save(update_fields=["store", "sheet_name", "row_number", "snapshot"])
                 continue
             cleaner = None
             if action == "new":
@@ -183,9 +192,15 @@ def apply_import(batch_id, user, data):
             else:
                 link = CleanerStore.objects.create(store=store, role=person["role"], **defaults)
                 created = True
-            RegistrySource.objects.create(key=person["key"], store=store, link=link, snapshot=person["raw"])
+            RegistrySource.objects.update_or_create(
+                key=person["key"],
+                defaults={"store": store, "link": link, "sheet_name": person["sheet"],
+                          "row_number": person["row"], "snapshot": person["raw"]},
+            )
             resolved[person["key"]] = cleaner
             result["links"] += created
+    from .workbook_sync import sync_cities_to_workbooks
+    sync_cities_to_workbooks([cities[location].pk for location in locations])
     batch.applied_at = timezone.now()
     batch.result = result
     batch.save(update_fields=["applied_at", "result"])

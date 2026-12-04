@@ -24,6 +24,7 @@ from .registry_forms import RegistryLinkForm, RegistryUploadForm
 from .registry_import import apply_import, build_preview
 from .views import current_city
 from .registry_export import build_registry_workbook
+from .workbook_sync import sync_object_to_workbooks
 
 
 def registry_access(view):
@@ -225,6 +226,7 @@ def update_cell(request, kind, pk):
                 raise ValidationError("У магазина должно быть название или адрес.")
             obj.full_clean()
             obj.save(update_fields=[name])
+            sync_object_to_workbooks(obj)
             if isinstance(obj, CleanerStore) and obj.role == CleanerStore.Role.JANITOR:
                 Store.objects.filter(pk=obj.store_id).update(needs_janitor=True)
             if isinstance(obj, CleanerStore) and obj.cleaner_id and obj.role == CleanerStore.Role.TS:
@@ -266,6 +268,7 @@ def add_link(request, pk):
                         Store.objects.filter(pk=store.pk).update(needs_janitor=True)
                     if existing.role == CleanerStore.Role.TS and existing.cleaner_id:
                         Cleaner.objects.filter(pk=existing.cleaner_id).update(is_cleaner=True)
+                    sync_object_to_workbooks(existing)
                     messages.success(request, "Ранее снятая привязка восстановлена с сохранением истории.")
                     return redirect(f"{reverse('registry')}?city={store.city_id}&store={store.pk}")
                 link.full_clean()
@@ -274,6 +277,7 @@ def add_link(request, pk):
                     Store.objects.filter(pk=store.pk).update(needs_janitor=True)
                 if link.cleaner_id and link.role == CleanerStore.Role.TS:
                     Cleaner.objects.filter(pk=link.cleaner_id).update(is_cleaner=True)
+                sync_object_to_workbooks(link)
             messages.success(request, "Привязка сотрудника сохранена.")
             return redirect(f"{reverse('registry')}?city={store.city_id}&store={store.pk}")
         except ValidationError as exc:
@@ -291,6 +295,7 @@ def detach_link(request, pk):
         link.is_active = False
         link.end_date = timezone.localdate()
         link.save(update_fields=["is_active", "end_date"])
+        sync_object_to_workbooks(link)
     messages.success(request, "Привязка снята. Старые назначения и отчёты сохранены.")
     return redirect(f"{reverse('registry')}?city={link.store.city_id}&store={link.store_id}")
 

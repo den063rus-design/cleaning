@@ -17,6 +17,7 @@ from openpyxl.utils import get_column_letter
 
 from .forms import AppSettingForm, CleanerForm, ScheduleForm, StoreForm
 from .models import AppSetting, Cleaner, CleanerStore, City, ScheduleEntry, Store
+from .workbook_sync import sync_cities_to_workbooks, sync_object_to_workbooks
 
 RU_DAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
@@ -183,7 +184,8 @@ def store_form(request, pk=None):
     instance = get_object_or_404(Store, pk=pk) if pk else None
     form = StoreForm(request.POST or None, instance=instance)
     if form.is_valid():
-        form.save()
+        store = form.save()
+        sync_object_to_workbooks(store)
         messages.success(request, "Магазин сохранён.")
         return redirect(f"/stores/?status={form.instance.status}")
     setting = AppSetting.objects.filter(pk=1).first()
@@ -216,7 +218,9 @@ def cleaner_form(request, pk=None):
     instance = get_object_or_404(Cleaner, pk=pk) if pk else None
     form = CleanerForm(request.POST or None, instance=instance, city_id=current_city(request).pk if current_city(request) else None)
     if form.is_valid():
-        form.save()
+        cleaner = form.save()
+        city_ids = cleaner.store_links.values_list("store__city_id", flat=True).distinct()
+        sync_cities_to_workbooks(city_ids)
         messages.success(request, "Карточка ТС сохранена.")
         return redirect("cleaner_list")
     return render(request, "crm/form.html", {"form": form, "title": "Редактировать ТС" if instance else "Новый ТС"})
