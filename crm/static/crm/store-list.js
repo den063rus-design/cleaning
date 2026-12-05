@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response.ok) throw new Error("Не удалось загрузить список сотрудников.");
       content.innerHTML = await response.text();
       content.dataset.loaded = "true";
-      window.dispatchEvent(new CustomEvent("registry:content-loaded", { detail: { root: content } }));
+      document.dispatchEvent(new CustomEvent("registry:content-loaded", { detail: { root: content } }));
     } catch (error) {
       content.innerHTML = '<section class="store-staff-panel"><p class="text-danger mb-2">Не удалось загрузить сотрудников.</p><button class="btn btn-outline-primary btn-sm" type="button" data-retry-store-staff>Повторить</button></section>';
       content.querySelector("[data-retry-store-staff]")?.addEventListener("click", () => loadStaff(content));
