@@ -61,13 +61,17 @@ const initializeRegistryCells = (root = document) => {
     };
     cell.addEventListener("registry-saved", (event) => { saved = event.detail; });
     cell.querySelector(".cell-edit").addEventListener("click", start);
-    cell.querySelector(".cell-display").addEventListener("dblclick", start);
+    if (cell.dataset.editOnDblclick === "true") view.addEventListener("dblclick", start);
+    else cell.querySelector(".cell-display").addEventListener("dblclick", start);
     cell.querySelector(".cell-save").addEventListener("click", save);
     cell.querySelector(".cell-cancel").addEventListener("click", cancel);
     editor.addEventListener("keydown", (event) => {
       if (event.isComposing) return;
       if (event.key === "Escape") { event.preventDefault(); cancel(); }
-      if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); save(); }
+      if (event.key === "Enter" && !event.shiftKey && !(input.tagName === "TEXTAREA" && cell.dataset.enterNewline === "true")) {
+        event.preventDefault();
+        save();
+      }
     });
   });
 };

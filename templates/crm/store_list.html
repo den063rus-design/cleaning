@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Магазины · Чистый график{% endblock %}{% block page_heading %}Магазины{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261204-3">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'crm/registry.css' %}?v=20261205-1">{% endblock %}
 {% block content %}
 <div class="page-intro"><div><div class="eyebrow">СПРАВОЧНИК</div><h1>Магазины</h1><p>Адреса, график работы и координаты</p></div><a class="btn btn-primary" href="{% url 'store_add' %}">＋ Добавить магазин</a></div>
 <div class="card filter-card"><form class="row g-3 align-items-end" method="get" data-store-list-filters><div class="col-md-8"><label class="form-label" for="store-list-search">Поиск</label><input id="store-list-search" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Название или адрес" data-store-search></div><div class="col-md-4"><label class="form-label" for="store-list-status">Статус</label><select id="store-list-status" class="form-select" name="status" data-store-status><option value="active" {% if status_filter == 'active' %}selected{% endif %}>Активные</option><option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Архивные</option></select></div></form></div>
@@ -10,4 +10,4 @@
 {% empty %}<tr><td colspan="7" class="empty-state">Магазинов пока нет.</td></tr>{% endfor %}{% if stores %}<tr data-store-no-results hidden><td colspan="7" class="empty-state">По запросу ничего не найдено.</td></tr>{% endif %}</tbody></table></div></div>
 <form id="registry-csrf" hidden>{% csrf_token %}</form>
 {% endblock %}
-{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261204-1"></script><script src="{% static 'crm/store-list.js' %}?v=20261204-2"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'crm/registry.js' %}?v=20261205-1"></script><script src="{% static 'crm/store-list.js' %}?v=20261204-2"></script>{% endblock %}

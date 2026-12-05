@@ -1,3 +1,8 @@
 <section class="store-staff-panel"><header class="store-staff-heading"><strong>Сотрудники магазина</strong>{% if user.is_staff or user.is_superuser %}<a class="btn btn-outline-primary btn-sm" href="{% url 'registry' %}?city={{ store.city_id }}&store={{ store.pk }}">Открыть реестр</a>{% endif %}</header><div class="store-staff-groups">
 {% for group in staff_groups %}<section class="store-staff-group"><h3>{{ group.label }}</h3>{% if group.rows %}<div class="store-staff-people">{% for row in group.rows %}<article class="store-staff-person"><div class="store-staff-person-heading"><div class="store-staff-role">{% include 'crm/store_staff_cell.html' with cell=row.link_cells.0 %}</div><div class="store-staff-name">{% include 'crm/store_staff_cell.html' with cell=row.person_cells.0 %}</div></div><div class="store-staff-fields"><div class="store-staff-field"><span>Телефон</span>{% include 'crm/store_staff_cell.html' with cell=row.person_cells.1 %}</div><div class="store-staff-field"><span>Трудоустройство</span>{% include 'crm/store_staff_cell.html' with cell=row.link_cells.1 %}</div><div class="store-staff-field"><span>Индивидуальный режим</span>{% include 'crm/store_staff_cell.html' with cell=row.link_cells.2 %}</div><div class="store-staff-field"><span>Примечание</span>{% include 'crm/store_staff_cell.html' with cell=row.link_cells.3 %}</div></div></article>{% endfor %}</div>{% else %}<div class="store-staff-vacancy"><span>{{ group.label }} пока не назначен.</span>{% if user.is_staff or user.is_superuser %}<a class="btn btn-outline-primary btn-sm" href="{% url 'registry_add_link' store.pk %}?role={{ group.value }}">Назначить сотрудника</a>{% endif %}</div>{% endif %}</section>{% endfor %}
-</div></section>
+</div>
+<section class="store-notes-block">
+  <h3>Заметки</h3>
+  <div class="store-notes-editor">{% include 'crm/registry_cell.html' with cell=store_note_cell %}</div>
+</section>
+</section>

@@ -155,6 +155,8 @@ def _store_staff_cells(obj, kind, field_names):
 @login_required
 def store_staff_detail(request, pk):
     store = get_object_or_404(Store.objects.select_related("city"), pk=pk)
+    store_note_cell = _store_staff_cells(store, "store", ("note",))[0]
+    store_note_cell.update({"label": "Заметки", "rows": 7, "wide_editor": True, "enter_newline": True})
     role_order = {role: index for index, (role, _) in enumerate(CleanerStore.Role.choices)}
     links = list(CleanerStore.objects.filter(
         store=store,
@@ -176,7 +178,11 @@ def store_staff_detail(request, pk):
         required = value == CleanerStore.Role.TS or (value == CleanerStore.Role.JANITOR and store.needs_janitor)
         if group_rows or required:
             staff_groups.append({"value": value, "label": label, "rows": group_rows})
-    return render(request, "crm/store_staff_details.html", {"store": store, "staff_groups": staff_groups})
+    return render(request, "crm/store_staff_details.html", {
+        "store": store,
+        "staff_groups": staff_groups,
+        "store_note_cell": store_note_cell,
+    })
 
 
 @login_required

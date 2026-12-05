@@ -288,15 +288,14 @@ def _write_store_row(source, sheet):
             sheet.cell(row, column).value = None
         _save_source_snapshot(source, sheet, row)
         return
-    old = source.snapshot if isinstance(source.snapshot, list) and len(source.snapshot) >= 8 else None
-    current_note = _store_note_from_row(sheet, row)
-    previous_note = "\n".join(part for part in ((old[4] or "").strip(), (old[7] or "").strip()) if part) if old else None
     sheet.cell(row, 1).value = store.source_number or None
     sheet.cell(row, 2).value = store.name or None
     sheet.cell(row, 4).value = store.address or None
-    if old is None or store.note != previous_note:
-        sheet.cell(row, 5).value = store.note or None
-        sheet.cell(row, 8).value = None
+    if sheet.cell(row, 8).value != (store.note or None):
+        sheet.cell(row, 8).value = store.note or None
+        note_cell = sheet.cell(row, 5)
+        if not isinstance(note_cell, MergedCell):
+            note_cell.value = None
     sheet.cell(row, 6).value = store.cleaning_mode or None
     sheet.cell(row, 7).value = store.source_fot or None
     _save_source_snapshot(source, sheet, row)
